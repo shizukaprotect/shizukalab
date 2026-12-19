@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Edge-to-edge: transparent system bars; insets are forwarded to the UI (CSS safe-area
+         variables) via WindowInsets. Extra attributes live in values-v29 / values-v31. -->
+    <style name="Theme.ShizukaProtect.Base" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/surface</item>
+        <item name="android:colorBackground">@color/surface</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.ShizukaProtect" parent="Theme.ShizukaProtect.Base" />
+</resources>

@@ -1,0 +1,201 @@
+/* ============================================================================
+   ShizukaProtect — tokens.css
+   ----------------------------------------------------------------------------
+   Single source of truth for colour, type, space, rule weight, depth and motion.
+
+   Design language: "STUDIO". A calm, professional developer workbench — flat
+   slate surfaces, crisp 1px seams, generous rhythm and one confident signal
+   colour (indigo-violet) with a restrained teal second. No neon, no 3D deck:
+   a quiet, high-contrast IDE that trusts its content. Dark is the default;
+   a clean "paper" light variant keeps the same hues legible.
+
+   Two variants:
+     :root[data-theme="dark"]  dark   (slate — the default)
+     :root                     light  (paper — same hues, light surfaces)
+
+   Contract kept stable for the JS/bridge layer:
+     --row --fs-code          code metrics, read/written by VList + editor
+     --a1 --a2 --a3 (+ -rgb)  accent channels, read by JS (map to accent/accent2)
+     --safe-t/r/b/l           Android system-bar insets, written by JS
+     --fg --mute --muted --err --hair --syn-*  inline var() used from JS
+     @property --p            job-indicator progress number
+   ========================================================================== */
+
+/* self-hosted fonts — no runtime network (Android has no INTERNET permission) */
+@font-face{font-family:"DM Sans";src:url(../fonts/dmsans.woff) format("woff");font-weight:100 1000;font-display:swap}
+@font-face{font-family:"Anton";src:url(../fonts/anton.woff) format("woff");font-weight:400;font-display:swap}
+@font-face{font-family:"SMono";src:url(../fonts/mono.woff) format("woff");font-weight:400;font-display:swap}
+@font-face{font-family:"SMono";src:url(../fonts/mono-bold.woff) format("woff");font-weight:700;font-display:swap}
+
+/* animatable progress number for the job indicator */
+@property --p{syntax:"<number>";inherits:true;initial-value:0}
+
+/* ── LIGHT — paper (indigo on light slate) ──────────────────────────────── */
+:root{
+  --n-0:#eef0f4;   /* app canvas — soft paper              */
+  --n-50:#f4f6f9;  /* sunken wells                         */
+  --n-100:#fafbfc; /* inset fields, chips                  */
+  --n-150:#e2e6ec; /* hairline rule                        */
+  --n-200:#cdd3dd; /* hairline on fills                    */
+  --n-300:#9aa2b1; /* faint meta / gutter                  */
+  --n-500:#616b7d; /* muted captions                       */
+  --n-600:#3c4454; /* secondary text                       */
+  --n-800:#1c2230; /* strong text                          */
+  --n-900:#0f1420; /* primary ink                          */
+  --white:#ffffff;
+
+  /* signals — indigo-violet primary + teal second */
+  --accent:#5b54e6;
+  --accent-rgb:91,84,230;
+  --accent-ink:#ffffff;
+  --accent-press:#4a43d4;
+  --accent2:#0d9488;       /* teal second                          */
+  --accent2-rgb:13,148,136;
+  --glow:rgba(91,84,230,.16);
+  --glow2:rgba(13,148,136,.14);
+
+  --danger:#dc2743; --danger-rgb:220,39,67; --danger-ink:#ffffff;
+
+  --bg:var(--n-0);
+  --surface:#ffffff;
+  --surface-solid:#ffffff;
+  --surface-2:#f4f6f9;
+  --well:#eceff4;
+  --raise:rgba(15,20,32,.045);
+  --ink:var(--n-900); --ink-2:var(--n-600); --muted:var(--n-500); --faint:var(--n-300);
+  --rule:rgba(15,20,32,.1); --rule-soft:rgba(15,20,32,.055); --rule-strong:rgba(91,84,230,.34);
+  --rule-ink:rgba(15,20,32,.26);
+  --panel-edge:rgba(15,20,32,.1);
+  --metal:linear-gradient(180deg,#6a63ee,#5b54e6 60%,#4f48dc); /* accent fill */
+  --metal-ink:#ffffff;             /* text on --metal fills */
+  --slab-edge:rgba(15,20,32,.05);
+  --glass:#ffffff;
+  --glass-key:#f6f8fb;
+  --rim:transparent;
+  --glass-sh:0 1px 2px rgba(15,20,32,.05),0 8px 24px -16px rgba(15,20,32,.2);
+  --haze:rgba(255,255,255,.7);
+
+  --shadow-col:rgba(15,20,32,.12);
+  --shadow-sm:0 1px 2px rgba(15,20,32,.06);
+  --shadow:0 1px 2px rgba(15,20,32,.06),0 6px 16px -12px rgba(15,20,32,.3);
+  --shadow-press:inset 0 1px 2px rgba(15,20,32,.12);
+  --shadow-accent:0 6px 18px -8px rgba(91,84,230,.5);
+  --shadow-lg:0 1px 2px rgba(15,20,32,.05),0 16px 40px -20px rgba(15,20,32,.3);
+  --shadow-glow:0 0 0 3px var(--glow);
+
+  --ok:#0a9d63; --ok-rgb:10,157,99;
+  --err:var(--danger); --err-rgb:var(--danger-rgb); --err-text:var(--danger);
+  --warn:#b7791f; --warn-rgb:183,121,31; --info:var(--ink-2);
+
+  --syn-addr:var(--faint); --syn-punct-dim:var(--faint);
+  --syn-mnemonic:#4f48dc; --syn-operand:var(--ink-2); --syn-auto:var(--muted);
+  --syn-user:var(--accent2); --syn-ref:var(--accent); --syn-bad:var(--danger);
+  --syn-kw:#5b54e6; --syn-str:#0a9d63; --syn-num:#b7791f; --syn-comment:var(--faint);
+  --syn-fn:var(--ink); --syn-builtin:#0d9488; --syn-punct:var(--muted);
+  --syn-operand-x:var(--ink-2); --syn-hex-zero:var(--faint);
+
+  --crack:none;
+  --fg:var(--ink); --fg2:var(--ink-2); --mute:var(--muted);
+  --hair:var(--rule); --hair-2:var(--rule-soft); --on-accent:var(--accent-ink);
+
+  --a1:var(--accent); --a2:var(--accent2); --a3:var(--accent);
+  --a1-rgb:var(--accent-rgb); --a2-rgb:var(--accent2-rgb); --a3-rgb:var(--accent-rgb);
+
+  --ui:"DM Sans",Helvetica,Arial,system-ui,-apple-system,sans-serif;
+  --disp:"DM Sans",Helvetica,Arial,sans-serif;
+  --tech:"DM Sans",Helvetica,Arial,sans-serif;
+  --mono:"SMono","JetBrains Mono",ui-monospace,Consolas,monospace;
+  /* ── proportional scale ──
+     --u is one "design pixel" at the 1280×800 reference. It follows the smaller
+     of the width/height ratios, so the workbench grows on large monitors and
+     tightens on short landscape phones without crossing the legibility floors
+     below (text never drops under 10px). */
+  --u:clamp(.75px, min(.078125vw, .125vh), 1.6px);
+  --text-2xs:max(10px, calc(10 * var(--u))); --text-xs:max(10.5px, calc(11 * var(--u)));
+  --text-sm:max(11px, calc(12 * var(--u)));  --text-base:max(12px, calc(13 * var(--u)));
+  --text-md:max(12.5px, calc(14 * var(--u))); --text-lg:max(13.5px, calc(15 * var(--u)));
+  --text-xl:max(15px, calc(17 * var(--u)));  --text-2xl:max(17px, calc(21 * var(--u)));
+  --text-3xl:max(20px, calc(26 * var(--u))); --text-4xl:max(26px, calc(34 * var(--u)));
+  --text-display:clamp(28px, min(5.4vw, 9vh), calc(64 * var(--u)));
+  --lh-tight:1.06; --lh-snug:1.2; --lh-normal:1.5; --lh-relaxed:1.62;
+  --fw-regular:400; --fw-medium:500; --fw-semibold:600; --fw-bold:700; --fw-black:800;
+  --tr-tight:-.012em; --tr-snug:-.004em; --tr-normal:0;
+  --tr-wide:.06em; --tr-wider:.12em; --tr-widest:.22em;
+  --fs-code:12.5px; --row:22px;
+
+  --sp-hair:calc(2 * var(--u)); --sp-xs:calc(4 * var(--u)); --sp-tight:calc(6 * var(--u)); --sp-sm:calc(8 * var(--u)); --sp-snug:calc(10 * var(--u));
+  --sp-md:calc(12 * var(--u)); --sp-cozy:calc(14 * var(--u)); --sp-lg:calc(16 * var(--u)); --sp-xl:calc(20 * var(--u)); --sp-2xl:calc(24 * var(--u));
+  --sp-3xl:calc(32 * var(--u)); --sp-4xl:calc(40 * var(--u)); --sp-5xl:calc(48 * var(--u)); --sp-6xl:calc(64 * var(--u));
+  /* control heights (tap targets never under 32px) */
+  --ctl:max(36px, calc(42 * var(--u))); --ctl-sm:max(34px, calc(36 * var(--u))); --ctl-xs:max(32px, calc(32 * var(--u)));
+  --ico:max(16px, calc(19 * var(--u))); --ico-sm:max(15px, calc(17 * var(--u)));
+
+  --w-hair:1px; --w-rule:1px; --w-heavy:2px;
+  --radius-sm:calc(8 * var(--u)); --radius-md:calc(12 * var(--u)); --radius-lg:calc(16 * var(--u)); --radius-xl:calc(22 * var(--u)); --radius-pill:999px;
+
+  --dur-1:80ms; --dur-2:120ms; --dur-3:170ms; --dur-4:220ms;
+  --dur-5:280ms; --dur-6:360ms; --dur-7:440ms;
+  --ease:cubic-bezier(.22,.6,.2,1); --spring:cubic-bezier(.3,1.1,.5,1); --ease-linear:linear;
+
+  --z-topbar:30; --z-dock:40; --z-island:90;
+  --z-scrim:100; --z-menu:120; --z-palette:130; --z-toast:140; --z-boot:200;
+
+  --dock-h:0px; --rail:0px; --head-h:max(60px, calc(64 * var(--u))); --gx:calc(22 * var(--u)); --topbar-h:max(42px, calc(48 * var(--u))); --maxw:calc(1320 * var(--u));
+  --depth:1400px;
+  --safe-t:env(safe-area-inset-top,0px);  --safe-r:env(safe-area-inset-right,0px);
+  --safe-b:env(safe-area-inset-bottom,0px);--safe-l:env(safe-area-inset-left,0px);
+
+  color-scheme:light;
+}
+
+/* ── DARK — slate (indigo on near-black, the default) ───────────────────── */
+:root[data-theme="dark"]{
+  --n-0:#0c0e13; --n-50:#101319; --n-100:#161a22; --n-150:#1e232e;
+  --n-200:#2a3140; --n-300:#5a6479; --n-500:#8b94a8; --n-600:#b7bfce;
+  --n-800:#e7eaf1; --n-900:#f5f7fb;
+
+  /* signals */
+  --accent:#8b7bff; --accent-rgb:139,123,255; --accent-ink:#0b0a1a; --accent-press:#a394ff;
+  --accent2:#2dd4bf; --accent2-rgb:45,212,191;
+  --glow:rgba(139,123,255,.26); --glow2:rgba(45,212,191,.22);
+  --danger:#ff5a76; --danger-rgb:255,90,118; --danger-ink:#1a0309;
+
+  --bg:var(--n-0);
+  --surface:#161a22;
+  --surface-solid:#161a22;
+  --surface-2:#1b202a;
+  --well:#0a0c11;
+  --raise:rgba(255,255,255,.04);
+  --ink:var(--n-900); --ink-2:var(--n-600); --muted:var(--n-500); --faint:var(--n-300);
+  --rule:rgba(255,255,255,.08); --rule-soft:rgba(255,255,255,.05); --rule-strong:rgba(139,123,255,.4);
+  --rule-ink:rgba(255,255,255,.2);
+  --panel-edge:rgba(255,255,255,.09);
+  --metal:linear-gradient(180deg,#9a8cff,#8b7bff 60%,#7a69f5); /* accent fill */
+  --metal-ink:#0b0a1a;
+  --slab-edge:rgba(0,0,0,.4);
+  --glass:#161a22;
+  --glass-key:#1b202a;
+  --rim:transparent;
+  --glass-sh:0 1px 2px rgba(0,0,0,.5),0 14px 36px -20px rgba(0,0,0,.8);
+  --haze:rgba(255,255,255,.04);
+
+  --shadow-col:rgba(0,0,0,.6);
+  --shadow-sm:0 1px 2px rgba(0,0,0,.5);
+  --shadow:0 1px 2px rgba(0,0,0,.5),0 8px 22px -14px rgba(0,0,0,.8);
+  --shadow-press:inset 0 1px 2px rgba(0,0,0,.5);
+  --shadow-accent:0 8px 22px -8px rgba(139,123,255,.55);
+  --shadow-lg:0 1px 2px rgba(0,0,0,.6),0 20px 48px -24px rgba(0,0,0,.9);
+  --shadow-glow:0 0 0 3px var(--glow);
+
+  --ok:#34d399; --ok-rgb:52,211,153;
+  --warn:#fbbf24; --warn-rgb:251,191,36;
+
+  --syn-kw:#8b7bff; --syn-mnemonic:#a394ff;
+  --syn-str:#34d399; --syn-user:var(--accent2); --syn-ref:var(--accent);
+  --syn-num:#fbbf24; --syn-operand:var(--n-600); --syn-fn:#eef0ff; --syn-bad:var(--danger);
+  --syn-comment:#5a6479; --syn-builtin:#5eead4;
+
+  --crack:none;
+
+  color-scheme:dark;
+}

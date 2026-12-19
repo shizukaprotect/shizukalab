@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ShizukaProtect mark: a shield (protect) with a keyhole (password-encrypt your own Lua). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="36"
+        android:translateY="32"
+        android:scaleX="1.05"
+        android:scaleY="1.05">
+        <path
+            android:pathData="M18,2 L33,8 V22 C33,32 26,38 18,42 C10,38 3,32 3,22 V8 Z"
+            android:strokeWidth="2.6"
+            android:strokeLineJoin="round">
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:startX="3"
+                    android:startY="2"
+                    android:endX="33"
+                    android:endY="42"
+                    android:type="linear">
+                    <item android:color="#FF8B5CFF" android:offset="0" />
+                    <item android:color="#FF22D3EE" android:offset="0.55" />
+                    <item android:color="#FFB8FF2C" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:pathData="M18,2 L33,8 V22 C33,32 26,38 18,42 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:startX="18"
+                    android:startY="2"
+                    android:endX="33"
+                    android:endY="42"
+                    android:type="linear">
+                    <item android:color="#2622D3EE" android:offset="0" />
+                    <item android:color="#0622D3EE" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:pathData="M18,16 m-4,0 a4,4 0,1 1,8 0 a4,4 0,0 1,-2,3.4 l1.2,6.6 h-6.4 l1.2,-6.6 a4,4 0,0 1,-2,-3.4 z"
+            android:fillColor="#FFF2F5FF" />
+    </group>
+</vector>

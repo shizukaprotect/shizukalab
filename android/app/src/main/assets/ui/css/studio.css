@@ -1,0 +1,197 @@
+/* ============================================================================
+   studio.css — "STUDIO" interface layer (loaded last)
+   ----------------------------------------------------------------------------
+   A from-scratch flat, modern workbench skin. It retires the 3D "command deck"
+   (curved brass arc, perspective page-swings, neon circuit grid, skeuomorphic
+   keycaps) in favour of a calm, high-contrast IDE: a flat top bar, quiet
+   surfaces with crisp 1px seams, soft shadows and one confident accent.
+
+   It only overrides presentation; every selector, class and data-attribute the
+   JS relies on is preserved, so behaviour is unchanged.
+   ========================================================================== */
+
+/* ── Canvas: a quiet backdrop, no neon grid, no perspective table ─────────── */
+body::before{
+  inset:0;
+  background:
+    radial-gradient(120% 80% at 50% -20%, rgba(var(--accent-rgb),.06), transparent 60%),
+    radial-gradient(90% 70% at 100% 0%, rgba(var(--accent2-rgb),.045), transparent 55%);
+  animation:none !important}
+body::after{display:none !important}
+
+/* ── Flat top bar (was the curved 3D header) ─────────────────────────────── */
+.rail{
+  perspective:none;column-gap:var(--sp-lg);align-items:center;
+  height:calc(var(--safe-t) + var(--head-h));
+  padding:var(--safe-t) calc(var(--gx) + var(--safe-r) + var(--sp-md)) 0 calc(var(--gx) + var(--safe-l) + var(--sp-md));
+  background:var(--surface);
+  border-bottom:var(--w-hair) solid var(--rule)}
+.rail .arc,.rail .arcglass{display:none !important}
+
+/* kill the 3D rim pseudo-elements on the three wings */
+.rail .brand::before,.nav::before,.railfoot::before{display:none !important}
+
+/* left wing: clean brand plate */
+.rail .brand{
+  grid-column:1;margin-top:0;padding:0;border-radius:0;
+  background:none;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+  transform:none !important;gap:var(--sp-sm)}
+.rail .brand:hover{transform:none !important}
+.rail .brand .crest{width:calc(30 * var(--u));height:calc(30 * var(--u));filter:none;animation:none}
+.rail .brand b{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:var(--ink);
+  font-weight:var(--fw-black);letter-spacing:.01em;font-size:max(14px, var(--text-xl))}
+.rail .brand small{color:var(--muted)}
+
+/* centre: flat nav (was raised keycaps on a hump) */
+.nav{
+  grid-column:2;padding:0;gap:var(--sp-xs);border-radius:0;background:none;border:0;box-shadow:none;
+  backdrop-filter:none;-webkit-backdrop-filter:none;transform:none !important}
+.nav button{
+  flex-direction:row;gap:var(--sp-sm);min-width:0;height:var(--ctl);padding:0 var(--sp-md);
+  border-radius:var(--radius-md);background:transparent;border:var(--w-hair) solid transparent;color:var(--ink-2);
+  box-shadow:none;font-size:var(--text-sm);font-weight:var(--fw-semibold);
+  transition:background var(--dur-2) var(--ease),color var(--dur-2) var(--ease),border-color var(--dur-2) var(--ease)}
+.nav button .i{width:var(--ico-sm);height:var(--ico-sm);filter:none}
+.nav button .kbd{
+  position:static;width:auto;height:auto;padding:1px 6px;border-radius:var(--radius-sm);
+  background:var(--well);color:var(--muted);border:var(--w-hair) solid var(--rule);
+  box-shadow:none;opacity:0;transform:none;font-size:var(--text-2xs)}
+.nav button:hover{transform:none !important;background:var(--raise);border-color:var(--rule);color:var(--ink)}
+.nav button:active{transform:translateY(1px) !important}
+.nav button.on{
+  color:var(--accent);border-color:var(--rule-strong);transform:none !important;
+  background:rgba(var(--accent-rgb),.12);box-shadow:none;animation:none}
+.nav button.on .i{color:var(--accent);filter:none}
+.nav button.on .kbd{opacity:1;transform:none;background:rgba(var(--accent-rgb),.16);color:var(--accent);border-color:transparent}
+:root:not([data-theme="dark"]) .nav button.on{color:var(--accent)}
+:root:not([data-theme="dark"]) .nav button.on .i{color:var(--accent)}
+/* phones already swap to the compact rail; keep labels where they fit */
+
+/* right wing: flat status chips */
+.railfoot{
+  grid-column:3;margin-top:0;padding:0;border-radius:0;background:none;border:0;box-shadow:none;
+  backdrop-filter:none;-webkit-backdrop-filter:none;transform:none !important;
+  grid-template-columns:repeat(2,max-content);gap:var(--sp-xs) var(--sp-sm)}
+.railfoot:hover{transform:none !important}
+.railfoot .row{
+  background:var(--well);border:var(--w-hair) solid var(--rule);box-shadow:none;color:var(--ink-2);
+  border-radius:var(--radius-pill);padding:.28em 1em;letter-spacing:.04em}
+
+/* the topbar items were "seated" along the arc by JS — flatten them */
+.topbar #ptitle,.topbar #psub,#pactions>*,#btnPalette,#btnMore{translate:none !important;rotate:none !important}
+.topbar{border-bottom:var(--w-hair) solid var(--rule-soft)}
+.topbar h1{color:var(--ink);letter-spacing:.08em}
+
+/* ── Pages: a quiet fade/slide instead of the perspective swing ──────────── */
+.pages{perspective:none}
+.page{
+  transform:translate3d(calc(var(--dir) * 14px),0,0);
+  transition:opacity var(--dur-5) var(--ease),transform var(--dur-5) var(--ease),visibility var(--dur-5)}
+.page.leave{transform:translate3d(calc(var(--dir) * -14px),0,0)}
+.page.on,.page.on.leave{transform:none}
+
+/* ── Buttons: flat, calm, single-accent primary ──────────────────────────── */
+.btn{
+  border:var(--w-hair) solid var(--rule-strong);border-radius:var(--radius-md);background:var(--surface);
+  backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;
+  transition:background var(--dur-2) var(--ease),color var(--dur-2) var(--ease),border-color var(--dur-2) var(--ease),box-shadow var(--dur-2) var(--ease),transform var(--dur-1)}
+.btn.primary{
+  background:var(--accent);border-color:transparent;color:var(--accent-ink);border-radius:var(--radius-md);
+  text-shadow:none;box-shadow:var(--shadow-accent)}
+.btn.primary:active{transform:translateY(1px);box-shadow:var(--shadow-accent)}
+.btn.icon,.btn.ghost{border-color:transparent;background:transparent}
+@media (hover:hover){
+  .btn:hover{border-color:var(--rule-strong);background:var(--raise);box-shadow:none}
+  .btn.primary:hover{filter:brightness(1.06);box-shadow:var(--shadow-accent)}
+  .btn.danger:hover{background:var(--danger);color:var(--danger-ink);box-shadow:none}
+  .btn.icon:hover,.btn.ghost:hover{background:var(--raise)}
+}
+
+/* ── Cards & panels: flat surfaces with a hairline seam ──────────────────── */
+.card{background:var(--surface);border:var(--w-hair) solid var(--rule);box-shadow:var(--shadow-sm)}
+.card::before,.card::after{display:none !important}
+.optcard{background:var(--surface)}
+.result{backdrop-filter:none;-webkit-backdrop-filter:none}
+.result.ok{box-shadow:none}
+
+/* ── Hero / home: no rotateX, clean type ─────────────────────────────────── */
+.hero .plate{
+  transform:none !important;animation:fadeUp .5s var(--ease) backwards;
+  background:var(--surface);border:var(--w-hair) solid var(--rule);box-shadow:var(--shadow);
+  backdrop-filter:none;-webkit-backdrop-filter:none}
+.hero .plate::after{display:none !important}
+.wordmark{
+  background:none;-webkit-background-clip:border-box;background-clip:border-box;color:var(--ink);
+  filter:none;letter-spacing:-.02em;font-weight:var(--fw-black)}
+:root:not([data-theme="dark"]) .wordmark{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:var(--ink)}
+.wordmark span{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:var(--accent)}
+.hero::before{display:none !important}
+.chips span{box-shadow:none}
+.desk{transform:none !important}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* ── Overlays: flat panels ───────────────────────────────────────────────── */
+.modal,.menu,.palette,.toast,.island{backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.modal{background:var(--surface);border:var(--w-hair) solid var(--rule);box-shadow:var(--shadow-lg)}
+.menu,.palette{background:var(--surface);border:var(--w-hair) solid var(--rule);box-shadow:var(--shadow-lg)}
+.toast{background:var(--surface);border:var(--w-hair) solid var(--rule);box-shadow:var(--shadow)}
+.island{background:var(--surface);border:var(--w-hair) solid var(--rule);box-shadow:var(--shadow)}
+
+/* ── Inputs & segmented controls ─────────────────────────────────────────── */
+.seg{background:var(--well);border-color:var(--rule)}
+.chip{box-shadow:none}
+
+/* ── Wordmark & brand: solid ink + accent (beat -webkit-text-fill-color) ──── */
+.wordmark{
+  background:none !important;-webkit-background-clip:border-box !important;background-clip:border-box !important;
+  color:var(--ink) !important;-webkit-text-fill-color:var(--ink) !important;
+  filter:none !important;letter-spacing:-.02em;font-weight:var(--fw-black)}
+.wordmark span{
+  background:none !important;color:var(--accent) !important;-webkit-text-fill-color:var(--accent) !important}
+.brand b,.rail .brand b{
+  background:none !important;-webkit-background-clip:border-box !important;background-clip:border-box !important;
+  color:var(--ink) !important;-webkit-text-fill-color:var(--ink) !important;letter-spacing:.01em}
+
+/* ── Strip the skeuomorphic rim + sheen pseudo-elements everywhere ────────── */
+.hero .plate::before,.hero .plate::after,
+.spec .c::before,.spec .c::after,
+.matrix::before,.matrix::after,
+.pstep::before,.tray::before,
+.tile::before,.tile::after,
+.basebar::before,.card::before,.card::after{display:none !important}
+
+/* ── Home diagram: flatten the 3D (no tilts, no neon pulse legs) ──────────── */
+.matrix,.term,.tray,.pstep,.spec .c,.legs i{transform:none !important;animation:fadeUp .5s var(--ease) backwards}
+.matrix,.pstep,.tray{background:var(--surface);border:var(--w-hair) solid var(--rule);box-shadow:var(--shadow-sm);
+  backdrop-filter:none;-webkit-backdrop-filter:none}
+.tray{background:var(--surface-2)}
+.legs{min-height:calc(28 * var(--u))}
+.legs i{background:var(--rule);border:0;box-shadow:none;width:calc(3 * var(--u))}
+.legs i::before,.legs i::after{display:none !important}
+.legs::after{display:none !important}
+.pstep .art{filter:none}
+.pstep b{background:var(--well);border-bottom:var(--w-hair) solid var(--rule)}
+.term{transform:none !important;box-shadow:inset 0 0 0 1px var(--rule),var(--shadow-sm)}
+.term::after{opacity:.4}
+.spec .c{background:var(--surface);border:var(--w-hair) solid var(--rule);box-shadow:var(--shadow-sm)}
+.pipew::after{display:none !important}
+
+/* ── Editor console: recolour the always-dark code surface to Studio slate ── */
+.termwin .screen{
+  --well:#0a0c11; --surface-solid:#0e1117; --surface:#12151c; --surface-2:rgba(255,255,255,.04); --raise:rgba(255,255,255,.05);
+  --ink:#eef0f6; --ink-2:#b7bfce; --muted:#8b94a8; --faint:#5a6479;
+  --rule:rgba(255,255,255,.08); --rule-soft:rgba(255,255,255,.05); --rule-strong:rgba(139,123,255,.34); --panel-edge:rgba(255,255,255,.08);
+  --metal:linear-gradient(180deg,#9a8cff,#7a69f5); --metal-ink:#0b0a1a; --glass-key:#1b202a;
+  --accent:#8b7bff; --accent-rgb:139,123,255; --accent-ink:#0b0a1a;
+  --syn-kw:#8b7bff; --syn-mnemonic:#a394ff; --syn-str:#34d399; --syn-num:#fbbf24; --syn-comment:#5a6479; --syn-fn:#eef0ff;
+  --syn-operand:#b7bfce; --syn-operand-x:#b7bfce; --syn-builtin:#5eead4; --syn-punct:#8b94a8; --syn-punct-dim:#5a6479;
+  --syn-addr:#5a6479; --syn-hex-zero:#2a3140; --syn-user:#2dd4bf; --syn-ref:#8b7bff; --syn-auto:#8b94a8}
+
+/* seg thumb flat */
+.seg .thumb{background:var(--accent) !important;box-shadow:none !important}
+.seg button.on{color:var(--accent-ink)}
+
+/* ── Scrollbars: slim, neutral ───────────────────────────────────────────── */
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:var(--rule-ink);border:3px solid transparent;background-clip:padding-box;border-radius:999px}
+::-webkit-scrollbar-thumb:hover{background:var(--accent)}

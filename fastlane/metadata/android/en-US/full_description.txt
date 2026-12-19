@@ -1,0 +1,25 @@
+ShizukaProtect is an offline toolkit for working with your own Lua code. It runs
+entirely on your device — there is no account, no sign-in and no network access.
+
+WHAT IT DOES
+• Edit Lua with a focused editor: syntax highlighting, find & replace, and a
+  background syntax check that marks errors as you type.
+• Compile to bytecode for Lua 5.1, 5.3 and 5.4, and run scripts in a sandbox
+  with output capture and step/memory limits.
+• Inspect and disassemble bytecode: functions, opcodes and constants.
+• Package code into an AES-256-GCM encrypted .lhc capsule, protected by a
+  password you choose (key derivation with PBKDF2-SHA256), and restore it later.
+• Optional source obfuscation for your own scripts.
+
+PRIVACY
+• No internet permission — everything happens locally.
+• Nothing is uploaded, and no analytics or tracking are included.
+• On the Play version, files are opened through the Android file picker (Storage
+  Access Framework); the app does not request broad storage access.
+
+HONEST BY DESIGN
+A capsule is only as private as the password you give it. ShizukaProtect is a
+defensive tool for protecting code you own; it is not a way to break into or
+tamper with anyone else's software.
+
+Open source under the MIT license.

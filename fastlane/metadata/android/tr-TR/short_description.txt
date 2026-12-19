@@ -1,0 +1,1 @@
+Çevrimdışı Lua: kodunu düzenle, derle, incele, AES-256 ile şifrele.

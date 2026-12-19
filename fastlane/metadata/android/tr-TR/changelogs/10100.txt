@@ -1,0 +1,4 @@
+• Lua 5.1, 5.3 ve 5.4: her sürümde derle, incele ve çalıştır.
+• Betikleri çıktı yakalama, süre ve adım/bellek sınırlarıyla kum havuzunda çalıştır.
+• Düzenleyici: bul & değiştir ve hataları işaretleyen arka plan sözdizimi denetimi.
+• Tam Almanca ve İspanyolca çeviri; gelişmiş ekran okuyucu desteği.

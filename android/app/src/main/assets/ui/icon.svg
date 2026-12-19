@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="ShizukaProtect">
+  <rect width="64" height="64" rx="15" fill="#0c0e13"/>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="12.5" fill="none" stroke="#2a2f3e" stroke-width="1"/>
+  <path d="M28 15H16.5V49H28" fill="none" stroke="#8b7bff" stroke-width="4.6" stroke-linecap="square" stroke-linejoin="miter"/>
+  <path d="M36 15H47.5V49H36" fill="none" stroke="#8b7bff" stroke-width="4.6" stroke-linecap="square" stroke-linejoin="miter"/>
+  <rect x="28.8" y="23.5" width="6.4" height="17" rx="1.6" fill="#2dd4bf"/>
+</svg>

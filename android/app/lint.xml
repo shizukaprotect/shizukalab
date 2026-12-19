@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- The UI is loaded only from the app's own https://appassets.androidplatform.net origin;
+         bridge calls are verified against that origin in Bridge. -->
+    <issue id="JavascriptInterface" severity="warning" />
+</lint>

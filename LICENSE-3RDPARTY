@@ -1,0 +1,70 @@
+ShizukaProtect - third-party components
+=======================================
+
+ShizukaProtect is MIT-licensed (see LICENSE). It bundles the following
+third-party components, each under its own permissive license.
+
+
+1. Lua 5.3.6
+------------
+Location : engine/third_party/lua53/
+Upstream : https://www.lua.org/
+License  : MIT
+
+    Copyright (C) 1994-2020 Lua.org, PUC-Rio.
+
+    Permission is hereby granted, free of charge, to any person obtaining a
+    copy of this software and associated documentation files (the
+    "Software"), to deal in the Software without restriction, including
+    without limitation the rights to use, copy, modify, merge, publish,
+    distribute, sublicense, and/or sell copies of the Software, and to permit
+    persons to whom the Software is furnished to do so, subject to the
+    following conditions:
+
+    The above copyright notice and this permission notice shall be included
+    in all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+    THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+    FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+
+    NOTE: engine/third_party/lua53/lundump.c and engine/src/lualist.c carry
+    small, clearly marked hardening changes (bounds/overflow checks) on top of
+    the upstream Lua 5.3.6 sources; these remain under the Lua MIT license.
+
+
+1b. Lua 5.1.5 and Lua 5.4.8
+---------------------------
+Location : engine/third_party/lua51/ and engine/third_party/lua54/
+Upstream : https://www.lua.org/
+License  : MIT (same text as Lua 5.3.6 above)
+
+    Copyright (C) 1994-2008 Lua.org, PUC-Rio.   (Lua 5.1.5)
+    Copyright (C) 1994-2024 Lua.org, PUC-Rio.   (Lua 5.4.8)
+
+    These are the unmodified upstream interpreter sources, compiled into
+    private C++ namespaces (shz::ml::l51 / shz::ml::l54) so that ShizukaProtect
+    can read, check, compile and sandbox-run Lua 5.1, 5.3 and 5.4 code in one
+    binary. Each directory keeps the upstream COPYRIGHT notice verbatim.
+
+
+2. zlib
+-------
+Linked  : via the system zlib (find_package(ZLIB)); not vendored in this tree.
+Upstream: https://zlib.net/
+License : zlib license (permissive)
+
+    (C) 1995-2024 Jean-loup Gailly and Mark Adler.
+
+    This software is provided 'as-is', without any express or implied
+    warranty. In no event will the authors be held liable for any damages
+    arising from the use of this software. Permission is granted to anyone to
+    use this software for any purpose, including commercial applications, and
+    to alter it and redistribute it freely, subject to the restrictions in the
+    full zlib license text.
+
+    zlib is used only for the optional compression of the .lhc capsule payload.

@@ -1,0 +1,25 @@
+ShizukaProtect, kendi Lua kodunla çalışman için çevrimdışı bir araç setidir.
+Tamamen cihazında çalışır — hesap, oturum açma veya ağ erişimi yoktur.
+
+NE YAPAR
+• Odaklı bir düzenleyiciyle Lua yaz: sözdizimi vurgulama, bul & değiştir ve
+  yazarken hataları işaretleyen arka plan sözdizimi denetimi.
+• Lua 5.1, 5.3 ve 5.4 için bytecode'a derle; betikleri çıktı yakalama ve
+  adım/bellek sınırlarıyla korumalı bir kum havuzunda çalıştır.
+• Bytecode'u incele ve disassemble et: fonksiyonlar, komutlar ve sabitler.
+• Kodu, seçtiğin bir parolayla korunan AES-256-GCM şifreli bir .lhc kapsülüne
+  paketle (PBKDF2-SHA256 ile anahtar türetme) ve sonra geri yükle.
+• Kendi betiklerin için isteğe bağlı kaynak gizleme (obfuscation).
+
+GİZLİLİK
+• İnternet izni yok — her şey yerelde olur.
+• Hiçbir şey yüklenmez; analitik veya izleme içermez.
+• Play sürümünde dosyalar Android dosya seçiciyle (Depolama Erişim Çerçevesi)
+  açılır; uygulama geniş depolama erişimi istemez.
+
+TASARIM GEREĞİ DÜRÜST
+Bir kapsül, yalnızca ona verdiğin parola kadar gizlidir. ShizukaProtect, sahibi
+olduğun kodu korumak için savunma amaçlı bir araçtır; başkasının yazılımına
+girmenin veya onu kurcalamanın bir yolu değildir.
+
+MIT lisansı altında açık kaynak.

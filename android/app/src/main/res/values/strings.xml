@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">ShizukaProtect</string>
+    <string name="chooser_import">Import into ShizukaProtect</string>
+    <string name="error_webview">Restarting the interface…</string>
+    <string name="no_share_app">No app available to share with.</string>
+    <string name="no_open_app">No app available to open this.</string>
+    <string name="no_settings_screen">No file-access settings screen was found on this device.</string>
+</resources>

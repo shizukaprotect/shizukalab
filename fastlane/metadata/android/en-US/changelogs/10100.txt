@@ -1,0 +1,4 @@
+• Lua 5.1, 5.3 and 5.4: compile, inspect and run on each version.
+• Run scripts in a sandbox with output capture, timing and step/memory limits.
+• Editor: find & replace, and a background syntax check that marks errors.
+• Full German and Spanish translations; improved screen-reader support.

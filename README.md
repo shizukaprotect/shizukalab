@@ -4,6 +4,8 @@
 
 **Lua 5.1 · 5.3 · 5.4**  ·  **AES-256-GCM `.lhc` capsule**  ·  **C++17 engine**  ·  **Linux · macOS · Windows · Android**  ·  **MIT**
 
+<img src="https://api.visitorbadge.io/api/visitors?path=shizukaprotect%2Fshizukalab&label=VISITORS&labelColor=%23161a22&countColor=%238b7bff&style=flat-square&labelStyle=upper" alt="Visitors">
+
 </div>
 
 <img src="docs/assets/readme/desk.png" width="100%" alt="01 System diagnostics · 02 Workflow pipeline · Security control matrix">

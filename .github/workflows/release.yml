@@ -25,34 +25,43 @@ jobs:
       matrix:
         include:
           - { name: linux-x64,   os: ubuntu-22.04 }
-          - { name: macos-arm64, os: macos-14 }
+          - { name: macos-arm64, os: macos-latest }
           - { name: windows-x64, os: windows-2022 }
     steps:
       - uses: actions/checkout@v4
 
-      - name: Configure (Linux / macOS)
+      - name: Configure and build (Linux / macOS)
         if: runner.os != 'Windows'
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-
-      - name: Configure (Windows, static zlib via vcpkg)
-        if: runner.os == 'Windows'
-        shell: pwsh
         run: |
-          vcpkg install zlib:x64-windows-static
-          cmake -S . -B build `
-            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
-            -DVCPKG_TARGET_TRIPLET=x64-windows-static `
-            -DCMAKE_MSVC_RUNTIME_LIBRARY="MultiThreaded"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j 4
 
-      - name: Build
-        run: cmake --build build --config Release -j 4
+      # Windows: MinGW-w64 GCC (same compiler family as Linux), fully static .exe
+      - uses: msys2/setup-msys2@v2
+        if: runner.os == 'Windows'
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-zlib
+
+      - name: Configure and build (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DZLIB_USE_STATIC_LIBS=ON -DCMAKE_EXE_LINKER_FLAGS="-static -static-libgcc -static-libstdc++"
+          cmake --build build
 
       - name: Smoke test and package
         shell: bash
         run: |
           set -euo pipefail
           bin=build/shizuka
-          [ -f build/Release/shizuka.exe ] && bin=build/Release/shizuka.exe
+          [ -f build/shizuka.exe ] && bin=build/shizuka.exe
           "$bin"                                   # engine status JSON
           printf 'print("ok")\n' | "$bin" check smoke
           name="shizuka-${GITHUB_REF_NAME//\//-}-${{ matrix.name }}"

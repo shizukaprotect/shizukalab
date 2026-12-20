@@ -1,0 +1,101 @@
+name: release
+
+# Builds the `shizuka` CLI on Linux, macOS and Windows.
+# - On every push / pull request to main: build + smoke test (CI).
+# - On a `v*` tag: also publish a GitHub Release with the archives attached,
+#   using that version's section of CHANGELOG.md as the release notes.
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x64,   os: ubuntu-22.04 }
+          - { name: macos-arm64, os: macos-14 }
+          - { name: windows-x64, os: windows-2022 }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (Linux / macOS)
+        if: runner.os != 'Windows'
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Configure (Windows, static zlib via vcpkg)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          vcpkg install zlib:x64-windows-static
+          cmake -S . -B build `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows-static `
+            -DCMAKE_MSVC_RUNTIME_LIBRARY="MultiThreaded"
+
+      - name: Build
+        run: cmake --build build --config Release -j 4
+
+      - name: Smoke test and package
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin=build/shizuka
+          [ -f build/Release/shizuka.exe ] && bin=build/Release/shizuka.exe
+          "$bin"                                   # engine status JSON
+          printf 'print("ok")\n' | "$bin" check smoke
+          name="shizuka-${GITHUB_REF_NAME//\//-}-${{ matrix.name }}"
+          mkdir -p "dist/$name"
+          cp "$bin" README.md LICENSE LICENSE-3RDPARTY CHANGELOG.md "dist/$name/"
+          cd dist
+          if [ "$RUNNER_OS" = "Windows" ]; then 7z a -bd "$name.zip" "$name" > /dev/null
+          else tar -czf "$name.tar.gz" "$name"; fi
+          rm -rf "$name"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: dist/*
+
+  release:
+    needs: build
+    # Publish whatever platforms built, even if one of them failed.
+    if: startsWith(github.ref, 'refs/tags/v') && !cancelled()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Release notes from CHANGELOG.md
+        run: |
+          ver="${GITHUB_REF_NAME#v}"
+          awk -v v="$ver" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/        { exit }
+            on                    { print }
+          ' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "ShizukaProtect $ver" > notes.md
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: ShizukaProtect ${{ github.ref_name }}
+          body_path: notes.md
+          files: dist/*

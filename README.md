@@ -4,32 +4,9 @@
 
 **Lua 5.1 · 5.3 · 5.4**  ·  **AES-256-GCM `.lhc` capsule**  ·  **C++17 engine**  ·  **Linux · macOS · Windows · Android**  ·  **MIT**
 
-<a href="https://github.com/shizukaprotect/shizukalab/releases/latest"><img src="https://img.shields.io/github/v/release/shizukaprotect/shizukalab?style=flat-square&label=DOWNLOAD&labelColor=%23161a22&color=%238b7bff" alt="Latest release"></a>
-<a href="https://github.com/shizukaprotect/shizukalab/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/shizukaprotect/shizukalab/release.yml?branch=main&style=flat-square&label=BUILD&labelColor=%23161a22" alt="Build status"></a>
 <img src="https://api.visitorbadge.io/api/visitors?path=shizukaprotect%2Fshizukalab&label=VISITORS&labelColor=%23161a22&countColor=%238b7bff&style=flat-square&labelStyle=upper" alt="Visitors">
 
 </div>
-
-### Demo
-
-<img src="docs/assets/readme/cli-demo.gif" width="100%" alt="The shizuka CLI disassembling a Lua file, sealing it into a password-protected .lhc capsule and decompiling it back">
-
-<sub>Real output of the <code>shizuka</code> CLI: disassemble a script, seal it into an AES-256-GCM <code>.lhc</code> capsule, decompile it back with the right password and get refused with the wrong one.</sub>
-
-### Download
-
-Prebuilt `shizuka` CLI binaries for **Linux x64**, **macOS (Apple Silicon)** and **Windows x64**
-are attached to every [GitHub Release](https://github.com/shizukaprotect/shizukalab/releases/latest),
-with a `SHA256SUMS.txt` to verify them. Unpack and run:
-
-```sh
-tar -xzf shizuka-v*-linux-x64.tar.gz && cd shizuka-v*-linux-x64
-./shizuka                               # engine status
-./shizuka disasm hello.lua              # disassembly listing
-./shizuka decompile hello.lhc -p <pw>   # decompile a capsule
-```
-
-To build from source instead, see [Build](#build) below.
 
 <img src="docs/assets/readme/desk.png" width="100%" alt="01 System diagnostics · 02 Workflow pipeline · Security control matrix">
 
@@ -56,6 +33,12 @@ keyboard-driven and localized (tr / en / de / es), and needs **no network**.
 
 <img src="docs/assets/readme/console.png" width="49%" alt="Console — operation log"> <img src="docs/assets/readme/settings.png" width="49%" alt="Settings — project folder, language, theme">
 
+### Demo
+
+<img src="docs/assets/readme/cli-demo.gif" width="100%" alt="The shizuka CLI disassembling a Lua file, sealing it into a password-protected .lhc capsule and decompiling it back">
+
+<sub>Real output of the <code>shizuka</code> CLI: disassemble a script, seal it into an AES-256-GCM <code>.lhc</code> capsule, decompile it back with the right password and get refused with the wrong one.</sub>
+
 <img src="docs/assets/readme/h-04.png" width="100%" alt="04 Highlights">
 
 <img src="docs/assets/readme/highlights.png" width="100%" alt="Compile · Run · Disassemble · Decompile · .lhc capsule · Code protection · IDA-style workspace · Offline">
@@ -78,6 +61,21 @@ A Visual-Studio-style workbench, all local and offline:
 - **Developer tools** (source only): **Format**, **Static analysis**, **Benchmark**, **Bytecode
   diff**, **Minify**, **Code metrics**, **Version compatibility** and a **String Explorer**, plus
   **workspace export/import**. Only Benchmark executes code, in the Run sandbox.
+
+### Download
+
+Prebuilt `shizuka` CLI binaries for **Linux x64**, **macOS (Apple Silicon)** and **Windows x64**
+are attached to every [GitHub Release](https://github.com/shizukaprotect/shizukalab/releases/latest),
+with a `SHA256SUMS.txt` to verify them. Unpack and run:
+
+```sh
+tar -xzf shizuka-v*-linux-x64.tar.gz && cd shizuka-v*-linux-x64
+./shizuka                               # engine status
+./shizuka disasm hello.lua              # disassembly listing
+./shizuka decompile hello.lhc -p <pw>   # decompile a capsule
+```
+
+To build from source instead, see the build steps below.
 
 <a id="build"></a>
 

@@ -55,7 +55,8 @@ Bytes load_bytecode(const Bytes& data, const std::string& password) {
 }
 
 int engine_op(int argc, char** argv) {
-    std::string op = argv[1];
+    // With no arguments argv[1] is NULL: default to the documented "status" op.
+    std::string op = argc > 1 ? argv[1] : "status";
     std::string name = argc > 2 ? argv[2] : "";
     std::string opts = argc > 3 ? argv[3] : "{}";
     std::string data;

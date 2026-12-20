@@ -9,7 +9,7 @@
 namespace shz {
 
 const char* const kAppName = "ShizukaProtect";
-const char* const kAppVersion = "1.10.0";
+const char* const kAppVersion = "1.10.1";
 
 namespace {
 

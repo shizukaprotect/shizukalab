@@ -56,8 +56,8 @@ android {
     applicationId = "io.shizukaprotect"
     minSdk = libs.versions.minSdk.get().toInt()
     targetSdk = targetSdkLevel
-    versionCode = 11000
-    versionName = "1.10.0"
+    versionCode = 11001
+    versionName = "1.10.1"
     ndk {
       abiFilters += abis
     }

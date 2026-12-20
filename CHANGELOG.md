@@ -3,6 +3,16 @@
 All notable changes to ShizukaProtect are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/), and the project uses semantic versioning.
 
+## [1.10.1] — 2026-12-20
+
+### Fixed
+- **CLI:** running `shizuka` with no arguments crashed with
+  `basic_string: construction from null` instead of printing the engine status JSON.
+
+### Added
+- **Prebuilt CLI downloads.** Every `v*` tag now builds the `shizuka` CLI for Linux, macOS and
+  Windows in GitHub Actions and attaches the archives to a GitHub Release.
+
 ## [1.10.0] — 2026-12-18
 
 ### Changed

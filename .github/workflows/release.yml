@@ -16,6 +16,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same branch replaces a run still waiting for a runner. Tag runs are
+# never cancelled: each one publishes a release.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   build:
     name: build (${{ matrix.name }})
@@ -25,8 +31,13 @@ jobs:
       matrix:
         include:
           - { name: linux-x64,   os: ubuntu-22.04 }
-          - { name: macos-arm64, os: macos-latest }
+          # macOS runners have waited in the queue for hours at a time on this account; a
+          # missing macOS build should not fail CI for the other two. The release still
+          # publishes whatever built.
+          - { name: macos-arm64, os: macos-latest, optional: true }
           - { name: windows-x64, os: windows-2022 }
+    continue-on-error: ${{ matrix.optional == true }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 

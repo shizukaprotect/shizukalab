@@ -71,3 +71,5 @@ See `docs/ARCHITECTURE.md` for the component map. In short:
 Keep commits focused and messages descriptive (what changed and why). Open a PR against the default
 branch; describe the change, how you tested it, and any user-visible effect. By contributing you
 agree your contributions are licensed under the project's MIT license.
+
+Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).

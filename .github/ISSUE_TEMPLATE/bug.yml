@@ -1,0 +1,30 @@
+name: Bug report
+description: Something in the CLI, desktop UI or Android app does not work as described.
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `shizuka` (the status JSON), or the release you downloaded.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options: [Linux, macOS, Windows, Android, Desktop UI in a browser]
+    validations:
+      required: true
+  - type: dropdown
+    id: lua
+    attributes:
+      label: Lua version
+      options: ["5.1", "5.3", "5.4", "Not about a specific version"]
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did, what happened, what you expected
+      description: The smallest Lua snippet of your own that shows it, and the exact command.
+    validations:
+      required: true

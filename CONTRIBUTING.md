@@ -13,12 +13,9 @@ Requirements: CMake ≥ 3.18, a C++17 compiler, and zlib development headers.
 ./build.sh                 # builds libshizuka + the shizuka CLI into ./build
 ```
 
-To build and run the test suite and fuzzer:
-
-```bash
-SHIZUKA_TESTS=ON ./build.sh        # or: cmake -S . -B build -DSHIZUKA_TESTS=ON && cmake --build build
-ctest --test-dir build --output-on-failure
-```
+`-DSHIZUKA_TESTS=ON` builds the test suite and fuzzer when a `tests/` folder is present. That
+folder is not published in this repository yet, so the public checks are the smoke test and UI
+check below.
 
 The desktop UI host (Node 18+):
 
@@ -28,23 +25,24 @@ node desktop/host.mjs --engine ./build/shizuka --home ~/shizuka-lab --port 7791
 ```
 
 The Android app lives under `android/` (Gradle). `android/build-on-phone.sh` builds an APK
-on-device with the NDK; CI builds an unsigned release APK on tags (see
-`.github/workflows/release-apk.yml`).
+on-device with the NDK; the release workflow does not build it.
 
 ## Running the checks before a PR
 
-- `ctest --test-dir build` — all suites must pass (crypto vectors, capsule, JSON, engine,
-  decompiler, inspection, hardening, obfuscation, virtualization, and the multi-version backends).
-- `node --check android/app/src/main/assets/ui/js/*.js` — UI scripts must parse.
+- `./build/shizuka` prints its status JSON, and `printf 'print("ok")\n' | ./build/shizuka check smoke`
+  succeeds: the same smoke test CI runs.
+- `node --check` on `android/app/src/main/assets/ui/js/*.js` and `desktop/*.mjs`: UI scripts must
+  parse.
 - If you touch the UI, sanity-check it in the desktop host at both desktop and phone widths; there
   must be no horizontal overflow and no console errors.
 
-CI (`.github/workflows/ci.yml`) runs the engine build+tests on Linux and macOS and the UI syntax
-check on every push and pull request.
+CI (`.github/workflows/release.yml`) builds the CLI on Linux, macOS and Windows, runs the smoke
+test, and checks that the UI scripts parse, on every push and pull request. `secrets.yml` scans
+the repository and its history with hushhound.
 
 ## Code layout
 
-See `docs/ARCHITECTURE.md` for the component map. In short:
+In short:
 
 - `engine/src/` — the C++ engine. Core (namespace `shz`): crypto, capsule, JSON, the `engineCall`
   facade, the multi-version Lua backends (`multilua.*`, `ml51/ml53/ml54.cpp`), obfuscator and
@@ -52,7 +50,6 @@ See `docs/ARCHITECTURE.md` for the component map. In short:
 - `cli/` — the `shizuka` command-line front end.
 - `desktop/` — the localhost UI host.
 - `android/` — the Android app and WebView UI (`app/src/main/assets/ui`).
-- `tests/` — the test suite, fuzzer and Lua corpus (kept in the repo, excluded from release zips).
 
 ## Guidelines
 

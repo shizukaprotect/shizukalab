@@ -1,6 +1,6 @@
 # Version catalog: https://developer.android.com/build/migrate-to-catalogs
 [versions]
-agp = "8.13.2"
+agp = "9.5.3"
 compileSdk = "36"
 targetSdk = "36"
 minSdk = "26"

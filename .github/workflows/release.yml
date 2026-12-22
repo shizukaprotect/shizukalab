@@ -23,6 +23,21 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
+  ui:
+    name: UI scripts parse
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: node --check
+        run: |
+          set -euo pipefail
+          for f in android/app/src/main/assets/ui/js/*.js desktop/*.mjs; do
+            node --check "$f"
+          done
+
   build:
     name: build (${{ matrix.name }})
     runs-on: ${{ matrix.os }}

@@ -1,0 +1,17 @@
+name: Feature request
+description: An idea for working with your own Lua code.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like and why
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope
+      options:
+        - label: This is for my own code, not for other people's code or another system's protection.
+          required: true

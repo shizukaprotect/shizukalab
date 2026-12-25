@@ -300,12 +300,13 @@
       this.showMinify(d, r.minified || "");
       this.report("minify", d, true, r.message || "");
     },
-    async convertDoc() {
+    // library: true or false adds or leaves out stand-ins for Luau's library; without it the engine decides.
+    async convertDoc(library) {
       const d = this.doc(); if (!d || d.kind !== "src") return;
-      const r = await this.runTool("convert", {}, "lab.island.convert");
+      const r = await this.runTool("convert", typeof library === "boolean" ? { library } : {}, "lab.island.convert");
       if (!r) return;
       if (r.ok === false) { R.toast(r.message || R.t("common.error"), "err", 5000); return this.report("convert", d, false, r.message); }
-      this.showConvert(d, r.converted || "", Array.isArray(r.notes) ? r.notes : [], r.lua);
+      this.showConvert(d, r, library);
       this.report("convert", d, true, r.message || "");
     },
     async metricsDoc() {
@@ -373,12 +374,17 @@
         ],
       });
     },
-    showConvert(d, code, notes, lua) {
-      if (code === (this.editor.value || "") && !notes.length) { R.toast(R.t("lab.conv.clean"), "ok"); return; }
-      const el = h(`<div class="stack"><div class="result ok" style="margin:0"><div class="head" style="margin:0">${icon("refresh")}<div><b>${esc(R.t("lab.conv.done", { v: lua || "5.3" }))}</b><small>${esc(d.name)}</small></div></div></div>`
+    showConvert(d, r, library) {
+      const names = l => (Array.isArray(l) ? l : []), code = r.converted || "";
+      const notes = names(r.notes), added = names(r.added), held = names(r.held);
+      if (code === (this.editor.value || "") && !notes.length && library !== false) { R.toast(R.t("lab.conv.clean"), "ok"); return; }
+      const el = h(`<div class="stack"><div class="result ok" style="margin:0"><div class="head" style="margin:0">${icon("refresh")}<div><b>${esc(R.t("lab.conv.done", { v: r.lua || "5.3" }))}</b><small>${esc(d.name)}</small></div></div></div>`
+        + (added.length || held.length || library === false ? `<div class="field" style="margin:0"><label>${esc(R.t(added.length ? "lab.conv.added" : "lab.conv.held"))}</label>${added.length || held.length ? `<div class="hint mono" style="overflow-wrap:anywhere">${esc((added.length ? added : held).join(", "))}</div>` : ""}<button class="btn sm ghost" data-lib style="align-self:flex-start">${esc(R.t(added.length ? "lab.conv.without" : "lab.conv.with"))}</button></div>` : "")
         + (notes.length ? `<div class="field" style="margin:0"><label>${esc(R.t("lab.conv.notes", { n: notes.length }))}</label><div class="lintlist" data-nl></div></div>` : "")
         + `<div class="field" style="margin:0"><label>${esc(R.t("lab.conv.output"))}</label><pre class="diffout mono">${esc(code)}</pre></div>`
         + `<div class="hint">${icon("info")}<div>${esc(R.t("lab.conv.hint"))}</div></div></div>`);
+      const lib = $("[data-lib]", el);
+      if (lib) lib.onclick = () => { R.closeTopModal && R.closeTopModal(); this.convertDoc(!added.length); };
       const nl = $("[data-nl]", el);
       notes.forEach(n => {
         const row = h(`<button class="lintrow"><span class="ln mono">L${esc(String(n.line))}</span><span class="tx"><b>${esc(n.msg)}</b></span></button>`);

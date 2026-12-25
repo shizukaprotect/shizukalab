@@ -19,7 +19,7 @@ bool formatLua(const std::string& src, int indentWidth, bool useTabs, std::strin
 // Static analysis of Lua source. Produces a JSON array of findings:
 //   [{"line":N,"col":N,"sev":"warn|info","code":"...","msg":"..."}]
 // Catches the common real bugs that need no type system: implicit (accidental) globals,
-// unused locals, and a few syntax-shaped smells. Returns true with the JSON in `out`
+// unused locals, and the mistakes in structure that lint.hpp describes. Returns true with the JSON in `out`
 // (possibly "[]"); false with `err` on a tokenizer error.
 bool lintLua(const std::string& src, std::string& out, std::string& err);
 

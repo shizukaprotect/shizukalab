@@ -62,6 +62,7 @@ struct Result {
     bool hasConverted = false;
     std::string converted;   // filled by the convert op (Luau source as standard Lua)
     std::string notesJson;   // filled by the convert op (JSON array of {line, msg})
+    std::string addedJson, heldJson;  // filled by the convert op (JSON arrays of library names)
     std::string metricsJson; // filled by the metrics op (JSON object)
     std::string compatJson;  // filled by the compat op (JSON object)
     std::string replJson;    // filled by the repl op (JSON object)
@@ -96,6 +97,7 @@ struct Result {
         if (hasMinified) w.str("minified", minified);
         if (hasConverted) w.str("converted", converted);
         if (!notesJson.empty()) w.raw("notes", notesJson);
+        if (!addedJson.empty()) w.raw("added", addedJson).raw("held", heldJson);
         if (!metricsJson.empty()) w.raw("metrics", metricsJson);
         if (!compatJson.empty()) w.raw("compat", compatJson);
         if (!replJson.empty()) w.raw("repl", replJson);
@@ -778,7 +780,9 @@ Result opConvert(const std::string& name, const Bytes& data, const JObject& o) {
     const ml::Backend& lua = luaFor(o);
     std::string out, err;
     std::vector<PortNote> notes;
-    if (!convertLuau(name, data, lua.version, out, notes, err)) return fail(name, err);
+    LibraryUse use;
+    Library library = !o.count("library") ? Library::Auto : getBool(o, "library", true) ? Library::Add : Library::Keep;
+    if (!convertLuau(name, data, lua.version, out, notes, err, library, &use)) return fail(name, err);
     Result r;
     r.name = name;
     r.lua = lua.version;
@@ -790,6 +794,13 @@ Result opConvert(const std::string& name, const Bytes& data, const JObject& o) {
         r.notesJson += JsonWriter().num("line", n.line).str("msg", n.message).done();
     }
     r.notesJson += "]";
+    auto list = [](const std::vector<std::string>& names) {
+        std::string json = "[";
+        for (const std::string& n : names) json += (json.size() > 1 ? "," : "") + jsonString(n);
+        return json + "]";
+    };
+    r.addedJson = list(use.added);
+    r.heldJson = list(use.held);
     r.message = out == data || out == normalizeSource(data) ? "already standard Lua" : "converted to Lua " + r.lua;
     return r;
 }
@@ -978,11 +989,13 @@ Result opLint(const std::string& name, const Bytes& data, const JObject& o) {
 }
 
 bool convertLuau(const std::string& name, const std::string& data, const std::string& version,
-                 std::string& out, std::vector<PortNote>& notes, std::string& err) {
+                 std::string& out, std::vector<PortNote>& notes, std::string& err,
+                 Library library, LibraryUse* use) {
     const ml::Backend* lua = ml::backend(version);
+    if (library == Library::Auto && name.size() > 5 && name.compare(name.size() - 5, 5, ".luau") == 0) library = Library::Add;
     if (isCapsule(data) || isBytecode(data)) err = "only source text can be converted";
     else if (!lua || lua == &ml::kLua51) err = "Luau can only be converted to Lua 5.3 or 5.4 (5.1 has no goto and no // operator)";
-    else if (portLuau(normalizeSource(data), out, notes, err)) {
+    else if (portLuau(normalizeSource(data), out, notes, err, library, use)) {
         // Safety net: what does not compile is not handed out.
         Bytes bc; std::string cerr;
         if (compileWith(*lua, out, name, false, bc, cerr)) {

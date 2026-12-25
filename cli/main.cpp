@@ -8,7 +8,10 @@
 //   shizuka serve                   IDA-style interactive inspection protocol (JSON lines on stdin/stdout)
 //   shizuka disasm <file>           print a disassembly listing of a .lua / .luac / .lhc
 //   shizuka decompile <file> [-p P] print decompiled Lua source of a .lua / .luac / .lhc
-//   shizuka convert <file> [-l V]   print a Luau source file as standard Lua 5.3 (or -l 5.4); notes on stderr.
+//   shizuka convert <file> [-l V] [--library | --no-library]
+//                                   print a Luau source file as standard Lua 5.3 (or -l 5.4); notes on stderr.
+//                                   Local stand-ins are added for Luau library functions if the file is
+//                                   recognizably Luau; the two options force that on or off.
 //                                   With JSON opts after the name, "convert" is the plain op above.
 //
 // The <op> form is the same string-in / JSON-out contract the Android app uses over JNI.
@@ -99,14 +102,20 @@ int cmd_decompile(const std::string& file, const std::string& password) {
     return res.compiles ? 0 : 2;
 }
 
-int cmd_convert(const std::string& file, const std::string& version) {
+int cmd_convert(const std::string& file, const std::string& version, shz::Library library) {
     std::string out, err;
     std::vector<shz::PortNote> notes;
-    if (!shz::convertLuau(file, to_core(shzx::read_file(shzx::u8path(file))), version, out, notes, err)) throw std::runtime_error(err);
+    shz::LibraryUse use;
+    if (!shz::convertLuau(file, to_core(shzx::read_file(shzx::u8path(file))), version, out, notes, err, library, &use)) throw std::runtime_error(err);
 #ifdef _WIN32
     _setmode(_fileno(stdout), _O_BINARY);
 #endif
     std::fwrite(out.data(), 1, out.size(), stdout);
+    if (!use.added.empty()) {
+        std::string names;
+        for (const std::string& a : use.added) names += (names.empty() ? "" : ", ") + a;
+        std::fprintf(stderr, "note: added stand-ins for %s\n", names.c_str());
+    }
     for (const shz::PortNote& n : notes) std::fprintf(stderr, "note: line %d: %s\n", n.line, n.message.c_str());
     return 0;
 }
@@ -130,8 +139,15 @@ int main(int argc, char** argv) {
         }
         // The op of the same name is always called with JSON opts.
         if (cmd == "convert" && !(argc > 3 && argv[3][0] == '{')) {
-            if (argc < 3) { std::fprintf(stderr, "usage: shizuka convert <file> [-l 5.3|5.4]\n"); return 1; }
-            return cmd_convert(argv[2], argc > 4 && std::strcmp(argv[3], "-l") == 0 ? argv[4] : "5.3");
+            if (argc < 3) { std::fprintf(stderr, "usage: shizuka convert <file> [-l 5.3|5.4] [--library | --no-library]\n"); return 1; }
+            std::string version = "5.3";
+            shz::Library library = shz::Library::Auto;
+            for (int i = 3; i < argc; i++) {
+                if (std::strcmp(argv[i], "--no-library") == 0) library = shz::Library::Keep;
+                else if (std::strcmp(argv[i], "--library") == 0) library = shz::Library::Add;
+                else if (std::strcmp(argv[i], "-l") == 0 && i + 1 < argc) version = argv[++i];
+            }
+            return cmd_convert(argv[2], version, library);
         }
         // Default: engine op (see the list at the top).
         return engine_op(argc, argv);

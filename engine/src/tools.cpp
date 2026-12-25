@@ -1,6 +1,7 @@
 // ShizukaProtect - developer tools (formatter, linter) implemented in sandboxed Lua.
 // See tools.hpp. These never run the user's code; the source is only ever DATA.
 #include "tools.hpp"
+#include "lint.hpp"
 
 #include <string>
 
@@ -22,7 +23,7 @@ void budgetHook(lua_State* L, lua_Debug*) {
 
 // A single embedded module with a shared Lua 5.3 scanner, returning
 //   { format = f(src, indent, tabs) -> text|nil, err ,
-//     lint   = f(src)              -> jsonArray|nil, err }
+//     lint   = f(src, more)        -> jsonArray|nil, err }
 const char kToolsLua[] =
 R"SHZTOOLS(
 local sbyte, ssub, schar, sfmt, srep = string.byte, string.sub, string.char, string.format, string.rep
@@ -224,6 +225,7 @@ local function format(src, indent, tabs)
 end
 
 -- =========================== LINTER =============================================
+-- `more` holds the findings of lint.cpp, which parses the code; they are listed with these.
 -- A single structural pass with a scope stack. Catches the real, common Lua bugs that
 -- need no type system:
 --   * implicit (accidental) global writes  -- the #1 "forgot local" bug
@@ -234,7 +236,7 @@ end
 local STDGLOBALS = {}
 for w in ([[_G _VERSION _ENV assert collectgarbage dofile error getmetatable ipairs load loadfile loadstring next pairs pcall print rawequal rawget rawlen rawset require select setmetatable tonumber tostring type unpack xpcall string table math io os coroutine utf8 debug package arg bit32 self]]):gmatch("%S+") do STDGLOBALS[w] = true end
 
-local function lint(src)
+local function lint(src, more)
   local toks, err = tokenize(src)
   if not toks then return nil, err end
   local code = {}
@@ -301,7 +303,7 @@ local function lint(src)
     end
   end
 
-  local findings = {}
+  local findings = more
   local reported = {}  -- dedupe implicit/unknown globals by "code:name"
   local function add(ln, sev, codeId, msg) findings[#findings+1] = {line=ln, sev=sev, code=codeId, msg=msg} end
 
@@ -331,6 +333,8 @@ local function lint(src)
     elseif t.t == "name" and (t.s == "do" or t.s == "then" or t.s == "repeat") then push(); i = i + 1
     elseif t.t == "name" and (t.s == "end" or t.s == "until") then pop(); i = i + 1
     elseif t.t == "name" and (t.s == "else" or t.s == "elseif") then pop(); push(); i = i + 1
+    elseif t.t == "name" and t.s == "goto" and name(i+1) then i = i + 2  -- a label, not a variable
+    elseif op(i, "::") and op(i+2, "::") then i = i + 3
     elseif t.t == "name" and t.s == "for" then
       push(); i = i + 1
       while name(i) do declare(code[i].s, code[i].ln); i = i + 1; if op(i, ",") then i = i + 1 else break end end
@@ -538,8 +542,8 @@ return {
     if not ok then return nil, tostring(a) end
     return a, b
   end,
-  lint = function(src)
-    local ok, a, b = pcall(lint, src)
+  lint = function(src, more)
+    local ok, a, b = pcall(lint, src, more)
     if not ok then return nil, tostring(a) end
     return a, b
   end,
@@ -618,9 +622,23 @@ bool lintLua(const std::string& src, std::string& out, std::string& err) {
     lua_State* L = newToolState();
     if (!L) { err = "could not create Lua state"; return false; }
     if (!loadToolsModule(L, err)) { lua_close(L); return false; }
+    std::vector<Finding> more = findMistakes(src);
     lua_getfield(L, -1, "lint");
     lua_pushlstring(L, src.data(), src.size());
-    if (lua_pcall(L, 1, 2, 0) != LUA_OK) {
+    lua_createtable(L, int(more.size()), 0);
+    for (size_t i = 0; i < more.size(); i++) {
+        lua_createtable(L, 0, 4);
+        lua_pushinteger(L, more[i].line);
+        lua_setfield(L, -2, "line");
+        lua_pushstring(L, more[i].warn ? "warn" : "info");
+        lua_setfield(L, -2, "sev");
+        lua_pushstring(L, more[i].code);
+        lua_setfield(L, -2, "code");
+        lua_pushlstring(L, more[i].message.data(), more[i].message.size());
+        lua_setfield(L, -2, "msg");
+        lua_rawseti(L, -2, lua_Integer(i + 1));
+    }
+    if (lua_pcall(L, 2, 2, 0) != LUA_OK) {
         const char* m = lua_tostring(L, -1);
         err = std::string("lint failed: ") + (m ? m : "?");
         lua_close(L); return false;

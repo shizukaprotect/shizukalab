@@ -3,10 +3,13 @@
 // Usage:
 //   shizuka                         print engine status (JSON)
 //   shizuka <op> <name> [opts]      run an engine op; file data on stdin, JSON result on stdout
-//                                   op: status compile restore extract info check inspect
+//                                   op: status compile restore extract info check inspect run repl format
+//                                   lint diff benchmark minify convert metrics strings compat
 //   shizuka serve                   IDA-style interactive inspection protocol (JSON lines on stdin/stdout)
 //   shizuka disasm <file>           print a disassembly listing of a .lua / .luac / .lhc
 //   shizuka decompile <file> [-p P] print decompiled Lua source of a .lua / .luac / .lhc
+//   shizuka convert <file> [-l V]   print a Luau source file as standard Lua 5.3 (or -l 5.4); notes on stderr.
+//                                   With JSON opts after the name, "convert" is the plain op above.
 //
 // The <op> form is the same string-in / JSON-out contract the Android app uses over JNI.
 #include <cstdio>
@@ -96,6 +99,18 @@ int cmd_decompile(const std::string& file, const std::string& password) {
     return res.compiles ? 0 : 2;
 }
 
+int cmd_convert(const std::string& file, const std::string& version) {
+    std::string out, err;
+    std::vector<shz::PortNote> notes;
+    if (!shz::convertLuau(file, to_core(shzx::read_file(shzx::u8path(file))), version, out, notes, err)) throw std::runtime_error(err);
+#ifdef _WIN32
+    _setmode(_fileno(stdout), _O_BINARY);
+#endif
+    std::fwrite(out.data(), 1, out.size(), stdout);
+    for (const shz::PortNote& n : notes) std::fprintf(stderr, "note: line %d: %s\n", n.line, n.message.c_str());
+    return 0;
+}
+
 }
 
 int main(int argc, char** argv) {
@@ -113,7 +128,12 @@ int main(int argc, char** argv) {
                 if (std::strcmp(argv[i], "-p") == 0 || std::strcmp(argv[i], "--password") == 0) pw = argv[i + 1];
             return cmd_decompile(argv[2], pw);
         }
-        // Default: engine op (status/compile/restore/extract/info/check/inspect).
+        // The op of the same name is always called with JSON opts.
+        if (cmd == "convert" && !(argc > 3 && argv[3][0] == '{')) {
+            if (argc < 3) { std::fprintf(stderr, "usage: shizuka convert <file> [-l 5.3|5.4]\n"); return 1; }
+            return cmd_convert(argv[2], argc > 4 && std::strcmp(argv[3], "-l") == 0 ? argv[4] : "5.3");
+        }
+        // Default: engine op (see the list at the top).
         return engine_op(argc, argv);
     } catch (const std::exception& e) {
         std::fprintf(stderr, "error: %s\n", e.what());

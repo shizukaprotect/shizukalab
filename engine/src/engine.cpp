@@ -13,6 +13,7 @@
 #include "capsule.hpp"
 #include "crypto.hpp"
 #include "json.hpp"
+#include "luau.hpp"
 #include "multilua.hpp"
 #include "obfuscate.hpp"
 #include "tools.hpp"
@@ -58,6 +59,9 @@ struct Result {
     std::string benchJson;  // filled by the benchmark op (JSON object)
     bool hasMinified = false;
     std::string minified;    // filled by the minify op
+    bool hasConverted = false;
+    std::string converted;   // filled by the convert op (Luau source as standard Lua)
+    std::string notesJson;   // filled by the convert op (JSON array of {line, msg})
     std::string metricsJson; // filled by the metrics op (JSON object)
     std::string compatJson;  // filled by the compat op (JSON object)
     std::string replJson;    // filled by the repl op (JSON object)
@@ -90,6 +94,8 @@ struct Result {
         if (!diffJson.empty()) w.raw("diff", diffJson);
         if (!benchJson.empty()) w.raw("bench", benchJson);
         if (hasMinified) w.str("minified", minified);
+        if (hasConverted) w.str("converted", converted);
+        if (!notesJson.empty()) w.raw("notes", notesJson);
         if (!metricsJson.empty()) w.raw("metrics", metricsJson);
         if (!compatJson.empty()) w.raw("compat", compatJson);
         if (!replJson.empty()) w.raw("repl", replJson);
@@ -767,6 +773,27 @@ Result opMinify(const std::string& name, const Bytes& data, const JObject& o) {
     return r;
 }
 
+// Ports the user's own Luau source to standard Lua.
+Result opConvert(const std::string& name, const Bytes& data, const JObject& o) {
+    const ml::Backend& lua = luaFor(o);
+    std::string out, err;
+    std::vector<PortNote> notes;
+    if (!convertLuau(name, data, lua.version, out, notes, err)) return fail(name, err);
+    Result r;
+    r.name = name;
+    r.lua = lua.version;
+    r.hasConverted = true;
+    r.converted = out;
+    r.notesJson = "[";
+    for (const PortNote& n : notes) {
+        if (r.notesJson.size() > 1) r.notesJson += ',';
+        r.notesJson += JsonWriter().num("line", n.line).str("msg", n.message).done();
+    }
+    r.notesJson += "]";
+    r.message = out == data || out == normalizeSource(data) ? "already standard Lua" : "converted to Lua " + r.lua;
+    return r;
+}
+
 // Source-level code metrics (no execution).
 Result opMetrics(const std::string& name, const Bytes& data, const JObject& o) {
     if (isCapsule(data) || isBytecode(data)) return fail(name, "only source text can be measured");
@@ -950,6 +977,24 @@ Result opLint(const std::string& name, const Bytes& data, const JObject& o) {
 
 }
 
+bool convertLuau(const std::string& name, const std::string& data, const std::string& version,
+                 std::string& out, std::vector<PortNote>& notes, std::string& err) {
+    const ml::Backend* lua = ml::backend(version);
+    if (isCapsule(data) || isBytecode(data)) err = "only source text can be converted";
+    else if (!lua || lua == &ml::kLua51) err = "Luau can only be converted to Lua 5.3 or 5.4 (5.1 has no goto and no // operator)";
+    else if (portLuau(normalizeSource(data), out, notes, err)) {
+        // Safety net: what does not compile is not handed out.
+        Bytes bc; std::string cerr;
+        if (compileWith(*lua, out, name, false, bc, cerr)) {
+            // normalizeSource blanks a "#!" line, which the compiler skips but the file needs.
+            if (!data.empty() && data[0] == '#') out.insert(0, data, 0, data.find('\n'));
+            return true;
+        }
+        err = "the converted code does not compile (left unchanged): " + cerr;
+    }
+    return false;
+}
+
 static std::string engineCallUnsafe(const std::string& op, const std::string& name, const std::string& data, const std::string& optsJson) {
     JObject o;
     parseFlatObject(optsJson.empty() ? "{}" : optsJson, o);
@@ -979,6 +1024,7 @@ static std::string engineCallUnsafe(const std::string& op, const std::string& na
     else if (op == "diff") r = opDiff(name, data, o);
     else if (op == "benchmark") r = opBenchmark(name, data, o);
     else if (op == "minify") r = opMinify(name, data, o);
+    else if (op == "convert") r = opConvert(name, data, o);
     else if (op == "metrics") r = opMetrics(name, data, o);
     else if (op == "strings") r = opStrings(name, data, o);
     else if (op == "compat") r = opCompat(name, data, o);

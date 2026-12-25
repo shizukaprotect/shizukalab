@@ -59,7 +59,7 @@ A Visual-Studio-style workbench, all local and offline:
   (`Ctrl+G`), snippet insertion, line transforms (**sort / dedupe / case / trim**), a **Task List**
   (`F7`), **bookmarks** (`Ctrl+F2`, `F8`) and a localized shortcut cheat-sheet.
 - **Developer tools** (source only): **Format**, **Static analysis**, **Benchmark**, **Bytecode
-  diff**, **Minify**, **Code metrics**, **Version compatibility** and a **String Explorer**, plus
+  diff**, **Minify**, **Code metrics**, **Version compatibility**, **Luau → Lua** and a **String Explorer**, plus
   **workspace export/import**. Only Benchmark executes code, in the Run sandbox.
 
 ### Download
@@ -103,6 +103,7 @@ shizuka <op> <name> [optsJson]    run an engine op; file bytes on stdin, JSON re
 shizuka serve                     line-delimited JSON inspection protocol on stdin/stdout
 shizuka disasm <file>             print a disassembly listing of a .lua / .luac / .lhc
 shizuka decompile <file> [-p PW]  print decompiled Lua source of a .lua / .luac / .lhc
+shizuka convert <file> [-l 5.4]   print your Luau source as standard Lua 5.3 (default) or 5.4
 ```
 
 <img src="docs/assets/readme/h-08.png" width="100%" alt="08 Engine ops">
@@ -122,20 +123,27 @@ contract the Android app drives over JNI (`io.shizukaprotect.engine.Engine.call(
 | `check`   | a `.lua` source | syntax check only |
 | `inspect` | source / bytecode / `.lhc` | header + disassembly listing (version auto-detected for bytecode) |
 | `format`  | a `.lua` source | re-indent source; returns `formatted` (whitespace-only, re-compiled as a safety net) |
-| `lint`    | a `.lua` source | static analysis; `lint:[{line,sev,code,msg}]` (implicit/unknown globals, unused locals) |
+| `lint`    | a `.lua` source | static analysis; `lint:[{line,sev,code,msg}]` (implicit/unknown globals, unused locals, unreachable code, repeated conditions and table keys, `not a == b`, impossible comparisons, bad format strings, loops that never run) |
 | `benchmark` | a `.lua` source | time repeated sandboxed runs; `bench:{runs,okRuns,minUs,medianUs,meanUs,p95Us,maxUs,stddevUs,steps}` |
 | `diff`    | a `.lua` source + `opts.other` | compile both and diff the disassembly; `diff:{identical,added,removed,lines,truncated}` |
 | `minify`  | a `.lua` source | strip comments & non-significant whitespace (token-aware); `minified` (re-compiled as a safety net) |
 | `metrics` | a `.lua` source | source counts; `metrics:{lines,code,comment,blank,chars,tokens,functions,maxDepth,decisions,complexity,longestLine,avgLineLen}` |
 | `compat`  | a `.lua` source | compile against each embedded Lua version; `compat:{versions:[{v,release,ok,err}],ok,total}` |
+| `convert` | a Luau source | port it to standard Lua; `converted`, `notes:[{line,msg}]` and the library functions `added` |
 | `strings` | a `.lua` source | extract every string literal (token-aware, comments excluded); `strings:[{line,kind,len,text}]` |
 
 Common options (JSON): `lua` (`"5.1"`/`"5.3"`/`"5.4"`, default `"5.3"`), `password`, `strip`
 (default true), `keepSource`, `compress`, `raw`, `bytecode`, `steps`, `indent`/`tabs`,
-`runs`/`warmup`, `other`, `history`. `format`, `lint`, `benchmark`, `diff`, `minify`, `metrics` and
+`runs`/`warmup`, `other`, `history`, `library`. `format`, `lint`, `benchmark`, `diff`, `minify`, `metrics` and
 `compat` treat source as **data**. Only `benchmark` executes it (in the Run sandbox); the rest
 tokenize or compile without running anything. `minify`, `metrics` and `compat` refuse capsules and
 bytecode. Every result is a JSON object with at least `{"name":…, "ok":bool}`.
+
+`convert` works on your own Luau **source**, never on Luau bytecode. It drops types and writes out `+=`,
+`continue`, if-expressions and interpolated strings. Luau library functions that Lua lacks, such as
+`string.split`, are added as local functions when the file uses them (`--library` / `--no-library` decide
+it by hand). Notes mark each line that rests on an assumption. Luau numbers are floats, so `10 / 2`
+prints `5.0` in Lua, and `table.freeze` only marks a table. Lua 5.1 is not a target.
 
 The `serve` inspection protocol (one JSON request/reply per line: `open`, `listing`, `disasm`,
 `functions`, `strings`, `consts`, `set_const`, `xrefs`, `patch`/`nop`, `comment`, `rename`, `source`,

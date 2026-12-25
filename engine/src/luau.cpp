@@ -4,6 +4,7 @@
 // token keeps the white space and comments in front of it, so untouched code is copied verbatim
 // and a dropped construct leaves its line breaks behind.
 #include "luau.hpp"
+#include "luau_library.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -78,6 +79,8 @@ public:
 
     // Every name in the source, so that generated ones can stay clear of them.
     const std::set<std::string>& names() const { return names_; }
+    // Whether a number was written in a way that only Luau knows.
+    bool isLuau() const { return luau_; }
 
 private:
     const std::string& s_;
@@ -85,6 +88,7 @@ private:
     int line_;
     int depth_ = 0;  // interpolated strings around the current one
     std::set<std::string> names_;
+    bool luau_ = false;
 
     char at(size_t i) const { return i < s_.size() ? s_[i] : '\0'; }
 
@@ -177,7 +181,9 @@ private:
         std::string text;
         for (char c : take(e))
             if (c != '_') text += c;
+            else luau_ = true;
         if (!bin) return text;
+        luau_ = true;
         uint64_t v = 0;
         if (text.size() < 3 || text.size() > 66) throw PortError(line, "malformed binary number");
         for (char c : text.substr(2)) {
@@ -260,8 +266,9 @@ private:
 struct Expr {
     enum Kind { Name, Index, Call, Paren, Truthy, Other } kind = Other;
     std::string lead, text;
-    std::string object, key;  // for Index: a.b -> "a" and ".b", a[i] -> "a" and "[i]"
+    size_t object = 0;        // for Index: how much of the text is the "a" of a.b or a[i]
     std::string again;        // the text without white space and comments, if it may be evaluated twice
+    std::string library;      // the library name it is: "table.create", "unpack"
     bool multi = false;       // may yield several values
     std::string all() const { return lead + text; }
 };
@@ -272,32 +279,58 @@ struct Loop {
 };
 
 struct Scope {
-    std::map<std::string, bool> names;  // false: the name still stands for the global, as in local f = f
+    std::map<std::string, std::string> names;  // the global a name stands for, as in local f = f, or ""
     bool gone = false;                  // the condition of the repeat loop around it cannot see it
 };
 
 class Porter {
 public:
-    Porter(std::vector<Token> toks, const std::set<std::string>& used, std::vector<PortNote>& notes)
-        : toks_(std::move(toks)), used_(used), notes_(notes) {}
+    // `own` holds library names that the source replaces somewhere; null leaves the library alone.
+    Porter(std::vector<Token> toks, const std::set<std::string>& used, const std::set<std::string>* own, std::vector<PortNote>& notes)
+        : toks_(std::move(toks)), used_(used), own_(own), notes_(notes) {
+        for (size_t i = 0; i + 1 < toks_.size(); i++) {
+            if (toks_[i].kind != Tok::Name || toks_[i].text != "split") continue;
+            size_t head = i;
+            while (head >= 2 && (isOp(toks_[head - 1], ".") || isOp(toks_[head - 1], ":")) && toks_[head - 2].kind == Tok::Name) head -= 2;
+            if (isOp(toks_[i + 1], "=") || (head > 0 && toks_[head - 1].text == "function")) ownSplit_ = true;
+        }
+    }
 
     std::string program() {
-        std::string out = block();
+        std::string lead = takeLead(), out = block();
         if (cur().kind != Tok::End) unexpected();
-        return out + cur().lead;
+        std::string added = standInCode(standIns_);
+        // On the line of the first statement: comments at the top stay there, and no line moves.
+        return lead + added + (added.empty() ? "" : " ") + out + cur().lead;
+    }
+
+    // Library names that the source assigns to, wherever that is.
+    const std::set<std::string>& replaced() const { return replaced_; }
+    bool usesLibrary() const { return !standIns_.empty() || !noted_.empty(); }
+    // Whether the source has syntax that only Luau has.
+    bool isLuau() const { return rewrites_ > members_; }
+    std::vector<std::string> standIns() const {
+        std::vector<std::string> out;
+        for (const auto& s : standIns_) out.push_back(s.first);
+        return out;
     }
 
 private:
     std::vector<Token> toks_;
     size_t pos_ = 0;
     const std::set<std::string>& used_;
+    const std::set<std::string>* own_;
     std::vector<PortNote>& notes_;
+    std::map<std::string, std::string> standIns_;  // library name -> local that stands in for it
+    std::set<std::string> replaced_, noted_;
+    bool ownSplit_ = false;  // the source defines a "split" of its own
     std::vector<Loop*> loops_{nullptr};       // innermost loop of the current function
     std::vector<Scope> scopes_{Scope()};      // globals the source sets, then each open block
     int nextId_ = 1;
     int depth_ = 0;
     size_t varargs_ = 0;  // how many "..." were written so far
     size_t rewrites_ = 0;  // how many places were changed so far
+    size_t members_ = 0;   // those of them where only a library name was
 
     // Deep nesting must end in an error, not in a stack overflow.
     struct Deeper {
@@ -365,7 +398,7 @@ private:
         for (int n = 2; used_.count(name); n++) name = base + std::to_string(n);
         return name;
     }
-    void declare(const std::string& name, bool shadows = true) { scopes_.back().names[name] = shadows; }
+    void declare(const std::string& name, const std::string& global = "") { scopes_.back().names[name] = global; }
     const Scope* resolve(const std::string& name) const {
         for (size_t i = scopes_.size(); i-- > 0;)
             if (scopes_[i].names.count(name)) return &scopes_[i];
@@ -374,7 +407,70 @@ private:
     // The generated code calls tostring and pairs, which the source may have replaced.
     void needs(const std::string& name, int line) {
         const Scope* s = resolve(name);
-        if (s && s->names.at(name)) note(line, "the code added here calls " + name + ", which this source redefines");
+        if (s && s->names.at(name) != name) note(line, "the code added here calls " + name + ", which this source redefines");
+    }
+
+    // ------------------------------------------------------------------ library
+
+    // The global that a name in the source stands for, or "".
+    std::string standsFor(const std::string& name) const {
+        if (own_ && own_->count(name)) return "";
+        const Scope* s = resolve(name);
+        return s ? s->names.at(name) : name;
+    }
+    void noteLibrary(const std::string& library) {
+        std::string text = libraryNote(library);
+        if (!text.empty() && noted_.insert(library).second) note(cur().line, text);
+    }
+    // The local that stands in for a library name, or "" if the name stays as it is.
+    std::string standInFor(const std::string& library) {
+        if (!own_ || own_->count(library)) return "";
+        noteLibrary(library);
+        if (!hasStandIn(library)) return "";
+        std::string& local = standIns_[library];
+        if (local.empty()) {
+            local = library;
+            size_t dot = local.find('.');
+            if (dot != std::string::npos) {
+                local[dot] = '_';
+                local = fresh(local);
+            }
+        }
+        return local;
+    }
+    // table.unpack or unpack, unpack or table.unpack: works in Lua as it is.
+    bool eitherUnpack() const {
+        if (pos_ >= 2 && toks_[pos_ - 1].text == "or" && toks_[pos_ - 2].text == "unpack") return true;
+        return peek().text == "or" && peek(2).text == "table";
+    }
+    // Called on a name that begins an expression, before it is taken.
+    void libraryName(Expr& e) {
+        std::string global = standsFor(cur().text);
+        if (global == "bit32" && own_ && !isOp(peek(), ".") && peek().text != "or") noteLibrary(global);
+        if (cur().text != global || !hasStandIn(global)) return;
+        e.library = global;
+        if (global != "unpack" || !eitherUnpack()) standInFor(global);
+    }
+    // Called on the dot after the name of a library. True if a local took the place of both.
+    bool libraryMember(Expr& e) {
+        if (e.kind != Expr::Name || peek().kind != Tok::Name) return false;
+        std::string global = standsFor(e.text);
+        if (global.empty()) return false;
+        e.library = global + "." + peek().text;
+        std::string local = standInFor(e.library);
+        if (local.empty()) return false;
+        rewrites_++;
+        members_++;
+        e.text = e.again = local;
+        e.text += takeLead();  // white space and comments around the dot
+        take();
+        e.text += takeLead();
+        take();
+        return true;
+    }
+    void replaces(const Expr& target) {
+        if (!target.library.empty()) replaced_.insert(target.library);
+        if (target.kind == Expr::Name) assigned(target.again);
     }
 
     // ------------------------------------------------------------------ types, read and dropped
@@ -608,6 +704,7 @@ private:
             e.kind = Expr::Paren;
         } else {
             int line = cur().line;
+            libraryName(e);
             e.text = name();
             e.again = e.text;
             e.kind = Expr::Name;
@@ -618,6 +715,7 @@ private:
         }
         for (;;) {
             e.text += instantiated();
+            if (op(".") && libraryMember(e)) continue;
             if (op(".") || op("[")) {
                 std::string key, again;
                 if (op(".")) {
@@ -631,20 +729,24 @@ private:
                     key += expr().all();
                     key += expectOp("]");
                 }
-                e.object = e.text;
-                e.key = key;
+                if (e.kind != Expr::Name || key[0] == '[') e.library.clear();
+                e.object = e.text.size();
                 e.text += key;
-                e.again = e.again.empty() || again.empty() || again.find('\n') != std::string::npos ? "" : e.again + again;
+                if (e.again.empty() || again.empty() || again.find('\n') != std::string::npos) e.again.clear();
+                else e.again += again;
                 e.kind = Expr::Index;
                 e.multi = false;
             } else if (op(":") || op("(") || op("{") || cur().kind == Tok::String) {
                 if (op(":")) {
+                    if (own_ && !ownSplit_ && peek().text == "split" && noted_.insert(":split").second)
+                        note(cur().line, "strings have no split method in Lua; if this value is a string, write string.split(value, ...)");
                     e.text += take();
                     e.text += name();
                     e.text += instantiated();
                 }
                 e.text += args();
                 e.kind = Expr::Call;
+                e.library.clear();
                 e.again.clear();
                 e.multi = true;
             } else {
@@ -876,6 +978,7 @@ private:
             if (kw("local") || atConst()) return out + localStatement();
             out += expectKw("function");
             if (!isOp(peek(), ".") && !isOp(peek(), ":")) assigned(cur().text);
+            else if (!isOp(peek(3), ".") && !isOp(peek(3), ":") && !standsFor(cur().text).empty()) replaced_.insert(standsFor(cur().text) + "." + peek(2).text);
             out += name();
             while (op(".") || op(":")) {
                 out += take();
@@ -927,8 +1030,12 @@ private:
             take();
             name();
             size_t kept = notes_.size();
+            auto standIns = standIns_;
+            auto noted = noted_;
             functionBody();
             notes_.resize(kept);  // about code that is gone
+            standIns_.swap(standIns);
+            noted_.swap(noted);
         } else {
             name();
             if (op("<")) skipGenerics();
@@ -960,7 +1067,7 @@ private:
         int line = cur().line;
         Scope vars;
         std::string out = take();
-        vars.names[cur().text] = true;
+        vars.names[cur().text] = "";
         out += name();
         out += annotation();
         if (op("=")) {
@@ -969,7 +1076,7 @@ private:
         } else {
             while (op(",")) {
                 out += take();
-                vars.names[cur().text] = true;
+                vars.names[cur().text] = "";
                 out += name();
                 out += annotation();
             }
@@ -1052,23 +1159,25 @@ private:
             if (!op(",")) break;
             out += take();
         }
-        std::string only;
+        std::vector<std::string> globals;  // what each value stands for
         if (op("=")) {
-            out += take();
-            Expr value = expr();
-            out += value.all();
-            if (op(",")) {
+            do {
                 out += take();
-                out += exprList();
-            } else {
-                only = value.again;
-            }
+                size_t notes = notes_.size();
+                Expr value = expr();
+                out += value.all();
+                bool alias = value.kind == Expr::Name;
+                if (alias && notes_.size() > notes && noted_.erase("bit32")) notes_.resize(notes);  // the new name is followed
+                globals.push_back(alias ? standsFor(value.again) : "");
+            } while (op(","));
         }
-        for (const std::string& n : names) declare(n, n != only);
+        globals.resize(std::max(globals.size(), names.size()));
+        for (size_t i = 0; i < names.size(); i++) declare(names[i], globals[i]);
         return out;
     }
     void assigned(const std::string& name) {
-        if (!resolve(name)) scopes_.front().names[name] = true;
+        if (!standsFor(name).empty()) replaced_.insert(name);
+        if (!resolve(name)) scopes_.front().names[name] = "";
     }
 
     std::string expressionStatement() {
@@ -1076,12 +1185,12 @@ private:
         static const std::set<std::string> kCompound = {"+=", "-=", "*=", "/=", "//=", "%=", "^=", "..="};
         if (cur().kind == Tok::Op && kCompound.count(cur().text)) return compound(target);
         if (op("=") || op(",")) {
-            if (target.kind == Expr::Name) assigned(target.again);
+            replaces(target);
             std::string out = target.all();
             while (op(",")) {
                 out += take();
                 Expr next = prefix();
-                if (next.kind == Expr::Name) assigned(next.again);
+                replaces(next);
                 out += next.all();
             }
             out += expectOp("=");
@@ -1093,6 +1202,7 @@ private:
 
     std::string compound(const Expr& target) {
         if (target.kind != Expr::Name && target.kind != Expr::Index) unexpected();
+        replaces(target);
         rewrites_++;
         std::string before = spaced(cur().lead), oper = cur().text;
         oper.pop_back();
@@ -1100,10 +1210,10 @@ private:
         std::string value = " " + oper + operandText(expr());
         if (!target.again.empty()) return target.all() + before + "= " + target.again + value;
         // f().n += 1 calls f once, so its result is kept.
-        std::string object = fresh("lhs_"), key = fresh("key_"), place = object + target.key;
-        std::string out = target.lead + "do local " + object + " = " + target.object;
-        if (target.key[0] == '[') {
-            out += "; local " + key + " =" + spaced(target.key.substr(1, target.key.size() - 2));
+        std::string object = fresh("lhs_"), key = fresh("key_"), index = target.text.substr(target.object), place = object + index;
+        std::string out = target.lead + "do local " + object + " = " + target.text.substr(0, target.object);
+        if (index[0] == '[') {
+            out += "; local " + key + " =" + spaced(index.substr(1, index.size() - 2));
             place = object + "[" + key + "]";
         }
         return out + "; " + place + before + "= " + place + value + " end";
@@ -1112,12 +1222,34 @@ private:
 
 }  // namespace
 
-bool portLuau(const std::string& src, std::string& out, std::vector<PortNote>& notes, std::string& err) {
-    notes.clear();
+bool portLuau(const std::string& src, std::string& out, std::vector<PortNote>& notes, std::string& err,
+              Library library, LibraryUse* use) {
+    LibraryUse found;
     try {
-        Lexer lexer(src);
-        std::vector<Token> toks = lexer.run(false);
-        out = Porter(std::move(toks), lexer.names(), notes).program();
+        std::set<std::string> own;
+        for (;;) {
+            notes.clear();
+            Lexer lexer(src);
+            std::vector<Token> toks = lexer.run(false);
+            Porter porter(std::move(toks), lexer.names(), library == Library::Keep ? nullptr : &own, notes);
+            out = porter.program();
+            if (library == Library::Keep) break;
+            found.added = porter.standIns();
+            // A function may use a name that is only replaced further down, so what the source
+            // replaces is known at the end. The second time round those names are left alone.
+            size_t known = own.size();
+            if (porter.usesLibrary()) own.insert(porter.replaced().begin(), porter.replaced().end());
+            if (own.size() != known) continue;
+            if (library == Library::Add || !porter.usesLibrary() || lexer.isLuau() || porter.isLuau()) break;
+            library = Library::Keep;
+            found.held.swap(found.added);
+        }
+        if (!found.held.empty()) {
+            std::string names;
+            for (const std::string& h : found.held) names += (names.empty() ? "" : ", ") + h;
+            notes.insert(notes.begin(), {1, "not in Lua 5.3 or 5.4: " + names + ". Nothing was added for them, because the rest of this source is plain Lua"});
+        }
+        if (use) *use = found;
         return true;
     } catch (const PortError& e) {
         err = e.what();

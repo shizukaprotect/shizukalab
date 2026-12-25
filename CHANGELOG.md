@@ -15,8 +15,11 @@ All notable changes to ShizukaProtect are documented here. The format follows
   before it is handed out, and notes list the lines where it rests on an assumption.
 
   Limits:
-  - Only the language is ported, not the library: `table.create`, `string.split`, `bit32` and the
-    like must be supplied by whoever runs the result.
+  - A table cannot be locked in Lua: the stand-in for `table.freeze` only marks it, and a note says
+    so. `table.create(n)` without a value gives an empty table, so `#` may differ once it has holes.
+  - Error messages of the stand-ins are worded like Lua's, not like Luau's.
+  - `s:split(",")` on a string is pointed out but not rewritten. `math.noise`, `math.sinh`,
+    `math.cosh`, `math.tanh`, `debug.info`, `buffer` and `vector` have no stand-in.
   - In Luau every number is a float. Lua 5.3 and 5.4 have integers too, so `10 / 2` prints `5.0`,
     and very large whole numbers wrap around.
   - A loop over a bare value is taken to walk a table. `__iter` is not supported, and an iterator
@@ -25,6 +28,16 @@ All notable changes to ShizukaProtect are documented here. The format follows
   - Comments inside a dropped type go with it.
   - `class`, `if local`, `while local` and exported values are refused with an error, and Lua 5.1
     is not a target because it has no `goto`.
+
+- **Library stand-ins for converted code.** Lua lacks some general-purpose Luau functions. Those the
+  source uses are now added as local functions on the line of its first statement: `table.create`,
+  `find`, `clone`, `clear`, `freeze`, `isfrozen`, `getn`, `maxn`, `foreach`, `foreachi`;
+  `string.split`; `math.clamp`, `sign`, `round`, `lerp`, `map`, `isnan`, `isinf`, `isfinite`, `pow`,
+  `log10`, `atan2`, `ldexp`, `frexp` and the constants; all of `bit32`; `unpack` and `typeof`. No line
+  moves, no global changes, and a name that the source defines itself is left alone. This happens for
+  `.luau` files and for source with Luau syntax. Plain Lua stays as it is, with a note on what is
+  missing. `--library` / `--no-library`, the `library` option of the op, or the button in the Lab
+  dialog force it on or off. The op reports the names in `added` and `held`.
 
 ## [1.10.1] — 2026-12-20
 

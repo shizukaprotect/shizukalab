@@ -32,6 +32,7 @@ add_library(shizuka STATIC
   engine/src/tools.cpp
   engine/src/luau.cpp
   engine/src/luau_library.cpp
+  engine/src/lint.cpp
   engine/src/virtualize.cpp
   engine/src/engine.cpp
   # multi-version Lua: 5.1 and 5.4 are compiled inside their own namespaces next to 5.3

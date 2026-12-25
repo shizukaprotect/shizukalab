@@ -38,6 +38,15 @@ All notable changes to ShizukaProtect are documented here. The format follows
   `.luau` files and for source with Luau syntax. Plain Lua stays as it is, with a note on what is
   missing. `--library` / `--no-library`, the `library` option of the op, or the button in the Lab
   dialog force it on or off. The op reports the names in `added` and `held`.
+- **Thirteen more checks in static analysis** (`lint` op and the Lab), for code that parses as Lua 5.1
+  to 5.4: `unreachable-code`, `duplicate-condition`, `identical-operands`, `not-precedence`
+  (`not a == b`), `and-or-falsy` (`a and nil or b`), `duplicate-key`, `redeclared-local`,
+  `duplicate-param`, `type-mismatch` (`#t == nil`, `x == {}`), `unknown-type-name`
+  (`type(x) == "int"`), `format-string`, `loop-range` (`for i = #t, 1 do`) and `missing-value`
+  (`local a, b = 1`). The existing codes and the shape of a finding are unchanged.
+
+### Fixed
+- Static analysis no longer reports the label of a `goto` as an unknown global.
 
 ## [1.10.1] — 2026-12-20
 

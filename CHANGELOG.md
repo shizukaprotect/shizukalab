@@ -47,6 +47,14 @@ All notable changes to ShizukaProtect are documented here. The format follows
 
 ### Fixed
 - Static analysis no longer reports the label of a `goto` as an unknown global.
+- **Strings that span lines** (`"\z"` or a backslash at the end of a line). `format`, `minify`, `lint`,
+  `metrics` and `strings` declined such files with `unterminated string`, or counted the lines after
+  the string wrongly. A file that ends its lines with CR alone is now read correctly too, and a
+  backslash before a CRLF line break no longer turns the obfuscation of the file off.
+- `format` no longer changes what is inside a string or comment that spans lines: it removed blanks
+  at the ends of lines and merged blank lines there. Code after `]])` keeps its indentation.
+- `minify` no longer refuses `t[ [[x]] ]` and `1. and x`.
+- `lint` no longer fails on a loop with a function in its header.
 
 ## [1.10.1] — 2026-12-20
 

@@ -27,7 +27,7 @@ void budgetHook(lua_State* L, lua_Debug*) {
 const char kToolsLua[] =
 R"SHZTOOLS(
 local sbyte, ssub, schar, sfmt, srep = string.byte, string.sub, string.char, string.format, string.rep
-local tconcat, tinsert = table.concat, table.insert
+local sfind, tconcat, tinsert = string.find, table.concat, table.insert
 
 local function is_space(c) return c == 32 or c == 9 or c == 11 or c == 12 or c == 13 end
 local function is_digit(c) return c and c >= 48 and c <= 57 end
@@ -54,6 +54,24 @@ local function long_close(src, from, level)
   end
   return nil
 end
+-- Lua ends a line at \n, \r, \r\n and \n\r alike. `i` is at the first byte of one of these;
+-- returns the position after it.
+local function after_newline(src, i)
+  local a, b = sbyte(src, i, i + 1)
+  if (b == 10 or b == 13) and b ~= a then return i + 2 end
+  return i + 1
+end
+local function count_newlines(src, from, to)
+  local n = 0
+  local i = sfind(src, "[\r\n]", from)
+  while i and i <= to do
+    n = n + 1
+    i = sfind(src, "[\r\n]", after_newline(src, i))
+  end
+  return n
+end
+-- A quoted string may span lines: "\" before a line break puts the break into the string, and
+-- "\z" skips all white space that follows, line breaks included.
 local function short_string_end(src, i)
   local q = sbyte(src, i); local n = #src; local j = i + 1
   while j <= n do
@@ -62,7 +80,8 @@ local function short_string_end(src, i)
     elseif c == 92 then
       local d = sbyte(src, j + 1)
       if d == nil then return nil end
-      if d == 122 then j = j + 2; while is_space(sbyte(src, j) or 0) do j = j + 1 end
+      if d == 122 then j = select(2, sfind(src, "^%s*", j + 2)) + 1
+      elseif d == 10 or d == 13 then j = after_newline(src, j + 1)
       else j = j + 2 end
     elseif c == 10 or c == 13 then return nil
     else j = j + 1 end
@@ -75,14 +94,9 @@ end
 -- kinds: name number string comment op
 local function tokenize(src)
   local n = #src; local i = 1; local line = 1; local toks = {}
-  local function count_nl(a, b)
-    local c = 0
-    for k = a, b do if sbyte(src, k) == 10 then c = c + 1 end end
-    return c
-  end
   while i <= n do
     local c = sbyte(src, i)
-    if c == 10 then line = line + 1; i = i + 1
+    if c == 10 or c == 13 then line = line + 1; i = after_newline(src, i)
     elseif is_space(c) then i = i + 1
     elseif c == 45 and sbyte(src, i + 1) == 45 then
       local start = i; local startln = line; i = i + 2
@@ -93,13 +107,13 @@ local function tokenize(src)
           local e = long_close(src, content, level)
           if not e then return nil, "unterminated long comment (line " .. startln .. ")" end
           long = true
-          local nl = count_nl(start, e - 1)
+          local nl = count_newlines(src, start, e - 1)
           toks[#toks+1] = {t="comment", s=ssub(src, start, e-1), ln=startln, nl=nl}
           line = line + nl; i = e
         end
       end
       if not long then
-        while i <= n and sbyte(src, i) ~= 10 do i = i + 1 end
+        i = sfind(src, "[\r\n]", i) or n + 1
         toks[#toks+1] = {t="comment", s=ssub(src, start, i-1), ln=startln, nl=0}
       end
     elseif c == 91 then
@@ -107,7 +121,7 @@ local function tokenize(src)
       if level then
         local e = long_close(src, content, level)
         if not e then return nil, "unterminated long string (line " .. line .. ")" end
-        local nl = count_nl(i, e - 1)
+        local nl = count_newlines(src, i, e - 1)
         toks[#toks+1] = {t="string", s=ssub(src, i, e-1), ln=line, nl=nl}
         line = line + nl; i = e
       else
@@ -116,7 +130,9 @@ local function tokenize(src)
     elseif c == 34 or c == 39 then
       local e = short_string_end(src, i)
       if not e then return nil, "unterminated string (line " .. line .. ")" end
-      toks[#toks+1] = {t="string", s=ssub(src, i, e-1), ln=line, nl=0}; i = e
+      local nl = count_newlines(src, i, e - 1)
+      toks[#toks+1] = {t="string", s=ssub(src, i, e-1), ln=line, nl=nl}
+      line = line + nl; i = e
     elseif is_digit(c) or (c == 46 and is_digit(sbyte(src, i + 1))) then
       local j = i
       if c == 48 and (sbyte(src, i+1) == 120 or sbyte(src, i+1) == 88) then
@@ -159,9 +175,9 @@ local KW = {}
 for w in ("and break do else elseif end false for function goto if in local nil not or repeat return then true until while"):gmatch("%S+") do KW[w] = true end
 
 -- =========================== FORMATTER ==========================================
--- Re-indents by block depth. Only the leading whitespace of a line is changed, and
--- continuation lines inside multiline strings/comments are left byte-for-byte. The
--- caller verifies the token stream is unchanged, so semantics cannot shift.
+-- Re-indents by block depth. Only white space at the start and end of a line and runs of
+-- blank lines are changed. What lies inside a string or comment that spans lines is left
+-- byte-for-byte, because there it is content.
 local OPEN_SELF = { ["then"]=1, ["do"]=1, ["function"]=1, ["repeat"]=1, ["{"]=1, ["("]=1, ["["]=1 }
 local CLOSE_SELF = { ["end"]=1, ["until"]=1, ["}"]=1, [")"]=1, ["]"]=1 }
 local DEDENT_FIRST = { ["end"]=1, ["until"]=1, ["else"]=1, ["elseif"]=1, ["}"]=1, [")"]=1, ["]"]=1 }
@@ -169,11 +185,11 @@ local DEDENT_FIRST = { ["end"]=1, ["until"]=1, ["else"]=1, ["elseif"]=1, ["}"]=1
 local function format(src, indent, tabs)
   local toks, err = tokenize(src)
   if not toks then return nil, err end
-  src = src:gsub("\r\n", "\n"):gsub("\r", "\n")
   local rawlines = {}
   for ln in (src .. "\n"):gmatch("(.-)\n") do rawlines[#rawlines+1] = ln end
 
-  -- Frozen lines: any line whose first column sits inside a multiline string/comment.
+  -- Frozen lines: any line whose first column sits inside a multiline string/comment. The
+  -- end of a line is inside one if the next line is frozen.
   local frozen = {}
   for _, tk in ipairs(toks) do
     if tk.nl and tk.nl > 0 then
@@ -192,35 +208,36 @@ local function format(src, indent, tabs)
   local unit = tabs and "\t" or srep(" ", indent)
   local out = {}
   local depth = 0
+  local blank = 0
   for L = 1, #rawlines do
-    local raw = rawlines[L]
-    if frozen[L] then
-      out[#out+1] = (raw:gsub("%s+$", ""))
+    local content = rawlines[L]
+    if not frozen[L + 1] then content = content:gsub("%s+$", "") end
+    if not frozen[L] then content = content:gsub("^%s+", "") end
+    if content == "" and not frozen[L] then
+      blank = blank + 1
+      if blank == 1 then out[#out+1] = "" end  -- a run of blank lines becomes one
     else
-      local content = raw:gsub("^%s+", ""):gsub("%s+$", "")
-      if content == "" then
-        out[#out+1] = ""
-      else
-        local toksOnLine = perline[L] or {}
-        local first = toksOnLine[1]
+      blank = 0
+      local toksOnLine = perline[L] or {}
+      if not frozen[L] then
         local thisDepth = depth
-        if first and DEDENT_FIRST[first] then thisDepth = depth - 1 end
+        if DEDENT_FIRST[toksOnLine[1]] then thisDepth = depth - 1 end
         if thisDepth < 0 then thisDepth = 0 end
-        out[#out+1] = srep(unit, thisDepth) .. content
-        -- apply depth deltas for next line
-        for _, s in ipairs(toksOnLine) do
-          if s == "elseif" then depth = depth - 1
-          elseif OPEN_SELF[s] then depth = depth + 1
-          elseif CLOSE_SELF[s] then depth = depth - 1 end
-        end
-        if depth < 0 then depth = 0 end
+        content = srep(unit, thisDepth) .. content
       end
+      out[#out+1] = content
+      -- apply depth deltas for next line
+      for _, s in ipairs(toksOnLine) do
+        if s == "elseif" then depth = depth - 1
+        elseif OPEN_SELF[s] then depth = depth + 1
+        elseif CLOSE_SELF[s] then depth = depth - 1 end
+      end
+      if depth < 0 then depth = 0 end
     end
   end
 
-  -- Collapse 3+ blank lines to one; trim leading/trailing blank lines; final newline.
-  local text = tconcat(out, "\n")
-  text = text:gsub("\n\n\n+", "\n\n"):gsub("^\n+", ""):gsub("\n+$", "")
+  -- Trim leading/trailing blank lines; final newline.
+  local text = tconcat(out, "\n"):gsub("^\n+", ""):gsub("\n+$", "")
   return text .. "\n"
 end
 
@@ -338,8 +355,11 @@ local function lint(src, more)
     elseif t.t == "name" and t.s == "for" then
       push(); i = i + 1
       while name(i) do declare(code[i].s, code[i].ln); i = i + 1; if op(i, ",") then i = i + 1 else break end end
-      while i <= N and not (code[i].t == "name" and code[i].s == "do") do
-        if name(i) and isHead(i) then markUsed(code[i].s) end
+      local inner = 0  -- blocks of functions in the header, whose "do" does not open the loop
+      while i <= N and not (inner <= 0 and kw(i, "do")) do
+        if name(i) and isHead(i) then markUsed(code[i].s)
+        elseif kw(i, "function") or kw(i, "if") or kw(i, "do") or kw(i, "repeat") then inner = inner + 1
+        elseif kw(i, "end") or kw(i, "until") then inner = inner - 1 end
         i = i + 1
       end
       if code[i] and code[i].s == "do" then i = i + 1 end  -- scope already pushed
@@ -438,7 +458,7 @@ end
 -- result as a safety net, so a wrong join can never ship. Strings/long strings are kept
 -- byte-for-byte. This only shrinks whitespace; it does NOT rename or encrypt (that is the
 -- separate obfuscate/virtualize protection).
-local MERGE2 = { ["=="]=1,["~="]=1,["<="]=1,[">="]=1,[".."]=1,["::"]=1,["//"]=1,["<<"]=1,[">>"]=1,["--"]=1 }
+local MERGE2 = { ["=="]=1,["~="]=1,["<="]=1,[">="]=1,[".."]=1,["::"]=1,["//"]=1,["<<"]=1,[">>"]=1,["--"]=1,["[["]=1 }
 local function minify(src)
   local toks, err = tokenize(src)
   if not toks then return nil, err end
@@ -455,7 +475,7 @@ local function minify(src)
         else
           if MERGE2[schar(la) .. schar(fb)] then space = true end
           if prevk == "number" and fb == 46 then space = true end        -- 1 .. 2  (avoid 1..)
-          if prevk == "number" and (fb == 101 or fb == 69) then space = true end  -- 1 e? guard
+          if prevk == "number" and wordB then space = true end           -- 1. and
         end
         if space then out[#out+1] = " " end
       end
@@ -474,7 +494,6 @@ local DECISION = { ["if"]=1, ["elseif"]=1, ["for"]=1, ["while"]=1, ["and"]=1, ["
 local function metrics(src)
   local toks, err = tokenize(src)
   if not toks then return nil, err end
-  src = src:gsub("\r\n", "\n"):gsub("\r", "\n")
   local rawlines = {}
   for ln in (src .. "\n"):gmatch("(.-)\n") do rawlines[#rawlines+1] = ln end
   local total = #rawlines
@@ -581,6 +600,20 @@ bool loadToolsModule(lua_State* L, std::string& err) {
     return true;
 }
 
+// Every line break (\n, \r, \r\n, \n\r) as \n, as Lua itself reads it, so that lines can be counted
+// and split simply. It is the same program: Lua does this inside strings too.
+std::string unixLines(const std::string& s) {
+    if (s.find('\r') == std::string::npos) return s;
+    std::string out;
+    out.reserve(s.size());
+    for (size_t i = 0; i < s.size(); i++) {
+        bool brk = s[i] == '\n' || s[i] == '\r';
+        out += brk ? '\n' : s[i];
+        if (brk && i + 1 < s.size() && s[i + 1] != s[i] && (s[i + 1] == '\n' || s[i + 1] == '\r')) i++;
+    }
+    return out;
+}
+
 lua_State* newToolState() {
     lua_State* L = luaL_newstate();
     if (!L) return nullptr;
@@ -594,7 +627,8 @@ lua_State* newToolState() {
 
 }  // namespace
 
-bool formatLua(const std::string& src, int indentWidth, bool useTabs, std::string& out, std::string& err) {
+bool formatLua(const std::string& source, int indentWidth, bool useTabs, std::string& out, std::string& err) {
+    const std::string src = unixLines(source);
     if (indentWidth < 1) indentWidth = 2;
     if (indentWidth > 8) indentWidth = 8;
     lua_State* L = newToolState();
@@ -618,7 +652,8 @@ bool formatLua(const std::string& src, int indentWidth, bool useTabs, std::strin
     lua_close(L); return false;
 }
 
-bool lintLua(const std::string& src, std::string& out, std::string& err) {
+bool lintLua(const std::string& source, std::string& out, std::string& err) {
+    const std::string src = unixLines(source);
     lua_State* L = newToolState();
     if (!L) { err = "could not create Lua state"; return false; }
     if (!loadToolsModule(L, err)) { lua_close(L); return false; }
@@ -674,7 +709,7 @@ static bool runToolString(const char* fn, const std::string& src, std::string& o
 }
 
 bool minifyLua(const std::string& src, std::string& out, std::string& err) { return runToolString("minify", src, out, err); }
-bool metricsLua(const std::string& src, std::string& out, std::string& err) { return runToolString("metrics", src, out, err); }
+bool metricsLua(const std::string& src, std::string& out, std::string& err) { return runToolString("metrics", unixLines(src), out, err); }
 bool stringsLua(const std::string& src, std::string& out, std::string& err) { return runToolString("strings", src, out, err); }
 
 }  // namespace shz

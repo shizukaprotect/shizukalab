@@ -139,6 +139,7 @@
       TL("benchmark", R.t("lab.act.bench"), "zap", () => this.benchDoc());
       TL("diff", R.t("lab.act.diff"), "git", () => this.diffDoc());
       TL("minify", R.t("lab.act.minify"), "zap", () => this.minifyDoc());
+      TL("convert", R.t("lab.act.convert"), "refresh", () => this.convertDoc());
       TL("metrics", R.t("lab.act.metrics"), "grid", () => this.metricsDoc());
       TL("compat", R.t("lab.act.compat"), "shield", () => this.compatDoc());
       TL("strings", R.t("lab.act.strings"), "type", () => this.stringsDoc());
@@ -299,6 +300,14 @@
       this.showMinify(d, r.minified || "");
       this.report("minify", d, true, r.message || "");
     },
+    async convertDoc() {
+      const d = this.doc(); if (!d || d.kind !== "src") return;
+      const r = await this.runTool("convert", {}, "lab.island.convert");
+      if (!r) return;
+      if (r.ok === false) { R.toast(r.message || R.t("common.error"), "err", 5000); return this.report("convert", d, false, r.message); }
+      this.showConvert(d, r.converted || "", Array.isArray(r.notes) ? r.notes : [], r.lua);
+      this.report("convert", d, true, r.message || "");
+    },
     async metricsDoc() {
       const d = this.doc(); if (!d || d.kind !== "src") return;
       const r = await this.runTool("metrics", {}, "lab.island.metrics");
@@ -359,6 +368,30 @@
           { label: R.t("lab.min.apply"), icon: "check", kind: "primary", onClick: () => {
             this.editor.value = code; d.text = code; if (!d.dirty) { d.dirty = true; this.drawDocs(); } this.persist();
             R.toast(R.t("lab.min.applied"), "ok");
+          } },
+          { label: R.t("common.close") },
+        ],
+      });
+    },
+    showConvert(d, code, notes, lua) {
+      if (code === (this.editor.value || "") && !notes.length) { R.toast(R.t("lab.conv.clean"), "ok"); return; }
+      const el = h(`<div class="stack"><div class="result ok" style="margin:0"><div class="head" style="margin:0">${icon("refresh")}<div><b>${esc(R.t("lab.conv.done", { v: lua || "5.3" }))}</b><small>${esc(d.name)}</small></div></div></div>`
+        + (notes.length ? `<div class="field" style="margin:0"><label>${esc(R.t("lab.conv.notes", { n: notes.length }))}</label><div class="lintlist" data-nl></div></div>` : "")
+        + `<div class="field" style="margin:0"><label>${esc(R.t("lab.conv.output"))}</label><pre class="diffout mono">${esc(code)}</pre></div>`
+        + `<div class="hint">${icon("info")}<div>${esc(R.t("lab.conv.hint"))}</div></div></div>`);
+      const nl = $("[data-nl]", el);
+      notes.forEach(n => {
+        const row = h(`<button class="lintrow"><span class="ln mono">L${esc(String(n.line))}</span><span class="tx"><b>${esc(n.msg)}</b></span></button>`);
+        row.onclick = () => { R.closeTopModal && R.closeTopModal(); this.setView("src"); this.editor.gotoLine(n.line); };
+        nl.append(row);
+      });
+      R.modal({
+        title: R.t("lab.conv.title"), wide: true, body: el,
+        actions: [
+          { label: R.t("common.copy"), icon: "copy", onClick: () => { R.copy(code); return false; } },
+          { label: R.t("lab.min.apply"), icon: "check", kind: "primary", onClick: () => {
+            this.editor.value = code; d.text = code; if (!d.dirty) { d.dirty = true; this.drawDocs(); } this.persist();
+            R.toast(R.t("lab.conv.applied"), "ok");
           } },
           { label: R.t("common.close") },
         ],
@@ -1221,6 +1254,7 @@
   R.cmd({ label: () => R.t("cmd.lab.bench"), icon: "zap", run: () => { R.go("lab"); R.pages.lab.benchDoc(); } });
   R.cmd({ label: () => R.t("cmd.lab.diff"), icon: "git", run: () => { R.go("lab"); R.pages.lab.diffDoc(); } });
   R.cmd({ label: () => R.t("cmd.lab.minify"), icon: "zap", run: () => { R.go("lab"); R.pages.lab.minifyDoc(); } });
+  R.cmd({ label: () => R.t("cmd.lab.convert"), icon: "refresh", run: () => { R.go("lab"); R.pages.lab.convertDoc(); } });
   R.cmd({ label: () => R.t("cmd.lab.metrics"), icon: "grid", run: () => { R.go("lab"); R.pages.lab.metricsDoc(); } });
   R.cmd({ label: () => R.t("cmd.lab.compat"), icon: "shield", run: () => { R.go("lab"); R.pages.lab.compatDoc(); } });
   R.cmd({ label: () => R.t("cmd.lab.strings"), icon: "type", run: () => { R.go("lab"); R.pages.lab.stringsDoc(); } });

@@ -3,6 +3,29 @@
 All notable changes to ShizukaProtect are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/), and the project uses semantic versioning.
 
+## [Unreleased]
+
+### Added
+- **Luau → Lua** (`convert` op, `shizuka convert <file> [-l 5.4]`, and a button in the Lab). Ports
+  your own Luau source to standard Lua 5.3 or 5.4. Type annotations, casts, type declarations and
+  attributes are dropped. Compound assignment, `continue`, if-expressions, interpolated strings,
+  `const`, loops over a bare table, binary numbers and `_` in numbers are written out in plain Lua.
+  Other code, its comments and all line numbers stay as they are, and plain Lua comes out unchanged
+  apart from `pairs()` around the value of a loop that names no iterator. The result is compiled
+  before it is handed out, and notes list the lines where it rests on an assumption.
+
+  Limits:
+  - Only the language is ported, not the library: `table.create`, `string.split`, `bit32` and the
+    like must be supplied by whoever runs the result.
+  - In Luau every number is a float. Lua 5.3 and 5.4 have integers too, so `10 / 2` prints `5.0`,
+    and very large whole numbers wrap around.
+  - A loop over a bare value is taken to walk a table. `__iter` is not supported, and an iterator
+    function kept in a variable needs its `pairs()` removed; the notes point at these loops.
+  - `a.b.c += 1` reads `a.b` twice, which shows only if a metamethod has side effects.
+  - Comments inside a dropped type go with it.
+  - `class`, `if local`, `while local` and exported values are refused with an error, and Lua 5.1
+    is not a target because it has no `goto`.
+
 ## [1.10.1] — 2026-12-20
 
 ### Fixed

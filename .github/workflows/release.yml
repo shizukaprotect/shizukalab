@@ -88,6 +88,10 @@ jobs:
           [ -f build/shizuka.exe ] && bin=build/shizuka.exe
           "$bin"                                   # engine status JSON
           printf 'print("ok")\n' | "$bin" check smoke
+          # Luau source to Lua: convert, then run the result
+          printf 'local n: number = 1\nfor i = 1, 4 do if i == 2 then continue end n += i end\nprint(`{n}` .. if n > 8 then "ok" else "bad")\n' > smoke.luau
+          "$bin" convert smoke.luau | "$bin" run smoke | grep -q '"output":"9ok'
+          rm smoke.luau
           name="shizuka-${GITHUB_REF_NAME//\//-}-${{ matrix.name }}"
           mkdir -p "dist/$name"
           cp "$bin" README.md LICENSE LICENSE-3RDPARTY CHANGELOG.md "dist/$name/"

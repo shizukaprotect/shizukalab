@@ -46,6 +46,10 @@ All notable changes to ShizukaProtect are documented here. The format follows
   (`local a, b = 1`). The existing codes and the shape of a finding are unchanged.
 
 ### Fixed
+- **False alarms in static analysis.** `self.x = v` in a method was reported as an assignment to a
+  global `self`, and a local that only the `until` condition of its loop reads as unused. An
+  assignment to a field, `a.b = 1`, no longer counts as creating the global `a`: that is now reported
+  as a reference to an undefined global, unless the file or Lua defines it.
 - Static analysis no longer reports the label of a `goto` as an unknown global.
 
 ## [1.10.1] — 2026-12-20

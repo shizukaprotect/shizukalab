@@ -263,9 +263,11 @@ local function lint(src, more)
     end
     return j
   end
-  -- true if the lvalue whose head is at i is an assignment target (handles a, b.c = ...)
+  -- true if the name at i is assigned itself (handles a, b.c = ...). In "a.b = 1" it is only
+  -- read: that sets a field of a table that has to exist.
   local function assignTarget(i)
     local j = skipSuffix(i)
+    if j ~= i then return false end
     local nx = code[j+1]
     if nx and nx.t == "op" and nx.s == "=" then return true end
     while nx and nx.t == "op" and nx.s == "," do
@@ -324,14 +326,45 @@ local function lint(src, more)
     return false
   end
   local function kw(i, w) local t = code[i]; return t and t.t == "name" and t.s == w end
+  -- index after the expression that starts at i
+  local BINARY = {}
+  for w in ("+ - * / % ^ .. == ~= < > <= >= // & | ~ << >> and or"):gmatch("%S+") do BINARY[w] = true end
+  local function skipExpression(i)
+    local depth = 0         -- open brackets and blocks of functions
+    local operand = true    -- an operand has to come next
+    while i <= N do
+      local t = code[i]; local s = t.s
+      local word = t.t == "name" and KW[s]
+      if word and (s == "function" or s == "if" or s == "do" or s == "repeat")
+          or t.t == "op" and (s == "(" or s == "[" or s == "{") then
+        -- a call or index goes on with the operand; a block can only start inside one
+        if depth == 0 and not operand and word then return i end
+        depth = depth + 1
+      elseif word and (s == "end" or s == "until") or t.t == "op" and (s == ")" or s == "]" or s == "}") then
+        if depth == 0 then return i end
+        depth = depth - 1
+        if depth == 0 then operand = false end
+      elseif depth > 0 then -- skipped with what it is in
+      elseif operand then
+        if not (word and s == "not" or t.t == "op" and (s == "-" or s == "#" or s == "~")) then operand = false end
+      elseif (t.t == "op" or word) and BINARY[s] then operand = true
+      elseif t.t == "op" and (s == "." or s == ":") then i = i + 1  -- and the name
+      elseif t.t ~= "string" then return i end
+      i = i + 1
+    end
+    return i
+  end
 
   local i = 1; local bd = 0
+  local untilEnds = {}  -- where the scopes of "repeat" close: their locals are visible in the condition
   while i <= N do
+    while untilEnds[#untilEnds] and i >= untilEnds[#untilEnds] do untilEnds[#untilEnds] = nil; pop() end
     local t = code[i]
     if t.t == "op" and t.s == "{" then bd = bd + 1; i = i + 1
     elseif t.t == "op" and t.s == "}" then bd = bd - 1; i = i + 1
     elseif t.t == "name" and (t.s == "do" or t.s == "then" or t.s == "repeat") then push(); i = i + 1
-    elseif t.t == "name" and (t.s == "end" or t.s == "until") then pop(); i = i + 1
+    elseif t.t == "name" and t.s == "end" then pop(); i = i + 1
+    elseif t.t == "name" and t.s == "until" then i = i + 1; untilEnds[#untilEnds+1] = skipExpression(i)
     elseif t.t == "name" and (t.s == "else" or t.s == "elseif") then pop(); push(); i = i + 1
     elseif t.t == "name" and t.s == "goto" and name(i+1) then i = i + 2  -- a label, not a variable
     elseif op(i, "::") and op(i+2, "::") then i = i + 3
@@ -347,6 +380,7 @@ local function lint(src, more)
       push(); i = i + 1
       while name(i) do
         markUsed(code[i].s); i = i + 1
+        if op(i, ":") then declare("self", code[i].ln) end
         if op(i, ".") or op(i, ":") then i = i + 1 else break end
       end
       if op(i, "(") then

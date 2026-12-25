@@ -117,6 +117,8 @@ local function short_string_end(src, i)
       if d == 122 then -- '\z' : skips following whitespace (incl. newlines)
         j = j + 2
         while is_space(sbyte(src, j) or 0) do j = j + 1 end
+      elseif (d == 13 and sbyte(src, j + 2) == 10) or (d == 10 and sbyte(src, j + 2) == 13) then
+        j = j + 3 -- '\<newline>' where the line break is two bytes long
       else
         -- \ddd, \xXX, \u{...}, escaped quote/backslash, and the '\<newline>' line
         -- continuation are all covered by skipping exactly one char after '\'.

@@ -10,12 +10,11 @@ welcome.
 Requirements: CMake ≥ 3.18, a C++17 compiler, and zlib development headers.
 
 ```bash
-./build.sh                 # builds libshizuka + the shizuka CLI into ./build
+./build.sh                 # builds libshizuka + the shizuka CLI into ./build and runs the tests
 ```
 
-`-DSHIZUKA_TESTS=ON` builds the test suite and fuzzer when a `tests/` folder is present. That
-folder is not published in this repository yet, so the public checks are the smoke test and UI
-check below.
+With CMake directly, `-DSHIZUKA_TESTS=ON` builds the test suite and the fuzzer in `tests/`, and
+`ctest --test-dir build --output-on-failure` runs both.
 
 The desktop UI host (Node 18+):
 
@@ -29,6 +28,10 @@ on-device with the NDK; the release workflow does not build it.
 
 ## Running the checks before a PR
 
+- `./build/shizuka_tests` passes. It takes a few seconds; `./build/shizuka_tests convert` runs only
+  the tests with `convert` in their name.
+- `./build/shizuka_fuzz` finds nothing. It gives 3000 damaged inputs to everything that parses;
+  `./build/shizuka_fuzz 100000 5000` runs that many rounds from round 5000 on, for a change to a parser.
 - `./build/shizuka` prints its status JSON, and `printf 'print("ok")\n' | ./build/shizuka check smoke`
   succeeds: the same smoke test CI runs.
 - `node --check` on `android/app/src/main/assets/ui/js/*.js` and `desktop/*.mjs`: UI scripts must
@@ -36,8 +39,9 @@ on-device with the NDK; the release workflow does not build it.
 - If you touch the UI, sanity-check it in the desktop host at both desktop and phone widths; there
   must be no horizontal overflow and no console errors.
 
-CI (`.github/workflows/release.yml`) builds the CLI on Linux, macOS and Windows, runs the smoke
-test, and checks that the UI scripts parse, on every push and pull request. `secrets.yml` scans
+CI (`.github/workflows/release.yml`) builds the CLI on Linux and Windows, runs the tests, the fuzzer
+and the smoke test, and checks that the UI scripts parse, on every push and pull request to `main`;
+macOS is built for releases. `secrets.yml` scans
 the repository and its history with hushhound.
 
 ## Code layout
@@ -50,6 +54,9 @@ In short:
 - `cli/` — the `shizuka` command-line front end.
 - `desktop/` — the localhost UI host.
 - `android/` — the Android app and WebView UI (`app/src/main/assets/ui`).
+- `tests/` — the test suite (`tests.cpp`), the fuzzer (`fuzz.cpp`) and `lua_corpus/`. Each Lua file
+  there goes through all source tools and has to stay the same program; lint must find nothing in
+  those under `lua_corpus/clean/`.
 
 ## Guidelines
 
@@ -61,7 +68,8 @@ In short:
   damage data, or touch the OS, files or network.
 - **Match the existing style.** C++17, small focused functions, no new third-party runtime
   dependencies beyond zlib and the bundled Lua. Comments explain *why*.
-- **Add a test** for engine/behavior changes, and keep every version (5.1/5.3/5.4) working.
+- **Add a test** for engine/behavior changes, and keep every version (5.1/5.3/5.4) working. For source
+  that a tool got wrong, a file in `tests/lua_corpus/` is enough.
 
 ## Commits and PRs
 

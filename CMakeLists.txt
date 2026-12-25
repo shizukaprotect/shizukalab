@@ -79,8 +79,7 @@ if(ANDROID)
 endif()
 
 # --- Tests + fuzzer ------------------------------------------------------------------------------
-# Built only with -DSHIZUKA_TESTS=ON. The release zip ships without the tests/ folder (see
-# .gitattributes export-ignore), so this block is inert there.
+# Built only with -DSHIZUKA_TESTS=ON; run them with ctest.
 if(SHIZUKA_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/tests.cpp")
   enable_testing()
   add_executable(shizuka_tests tests/tests.cpp)
@@ -92,4 +91,6 @@ if(SHIZUKA_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/tests.cpp")
   add_executable(shizuka_fuzz tests/fuzz.cpp)
   target_compile_definitions(shizuka_fuzz PRIVATE SHIZUKA_EMBED_LUA)
   target_link_libraries(shizuka_fuzz PRIVATE shizuka lua53)
+  add_test(NAME shizuka_fuzz COMMAND shizuka_fuzz 3000)
+  set_tests_properties(shizuka_tests shizuka_fuzz PROPERTIES TIMEOUT 300)
 endif()

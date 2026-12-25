@@ -1,7 +1,7 @@
 name: release
 
 # Builds the `shizuka` CLI on Linux, macOS and Windows.
-# - On every push / pull request to main: build + smoke test on Linux and Windows (CI).
+# - On every push / pull request to main: build, tests and smoke test on Linux and Windows (CI).
 # - Started by hand: the same, on macOS too.
 # - On a `v*` tag: also publish a GitHub Release with the archives attached,
 #   using that version's section of CHANGELOG.md as the release notes.
@@ -54,11 +54,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Configure and build (Linux / macOS)
+      - name: Configure, build and test (Linux / macOS)
         if: runner.os != 'Windows'
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSHIZUKA_TESTS=ON
           cmake --build build -j 4
+          ctest --test-dir build --output-on-failure
 
       # Windows: MinGW-w64 GCC (same compiler family as Linux), fully static .exe
       - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
@@ -72,13 +73,14 @@ jobs:
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-zlib
 
-      - name: Configure and build (Windows)
+      - name: Configure, build and test (Windows)
         if: runner.os == 'Windows'
         shell: msys2 {0}
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSHIZUKA_TESTS=ON \
             -DZLIB_USE_STATIC_LIBS=ON -DCMAKE_EXE_LINKER_FLAGS="-static -static-libgcc -static-libstdc++"
           cmake --build build
+          ctest --test-dir build --output-on-failure
 
       - name: Smoke test and package
         shell: bash

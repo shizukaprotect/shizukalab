@@ -6,7 +6,7 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 build_dir="${1:-$here/build}"
 build_type="${BUILD_TYPE:-Release}"
-# Tests are built only when the tests/ folder is present (the release zip ships without it).
+# Tests are built and run when the tests/ folder is present; SHIZUKA_TESTS=OFF leaves them out.
 if [ -f "$here/tests/tests.cpp" ]; then default_tests=ON; else default_tests=OFF; fi
 tests="${SHIZUKA_TESTS:-$default_tests}"
 

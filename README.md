@@ -84,7 +84,7 @@ To build from source instead, see the build steps below.
 Requirements: CMake ≥ 3.18, a C++17 compiler, and zlib development headers.
 
 ```sh
-./build.sh                 # configures and builds
+./build.sh                 # configures, builds and runs the tests
 # or manually:
 cmake -S . -B build
 cmake --build build -j

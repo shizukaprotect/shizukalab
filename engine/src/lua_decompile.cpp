@@ -377,6 +377,48 @@ void render_block(const Block& b, int depth, std::vector<std::string>& out) {
     }
 }
 
+bool starts_with(const std::string& s, const char* prefix) { return s.rfind(prefix, 0) == 0; }
+
+// Lua compiles a goto only if its label is in the same block or one around it, and if the jump does
+// not enter the scope of a local. Finding out here costs one function its structure; leaving it to
+// the compiler would cost the whole chunk. scopes holds the blocks around b, each with whether an "until" ends it.
+using Scopes = std::vector<std::pair<const Block*, bool>>;
+void check_gotos(const Block& b, Scopes& scopes, bool until = false) {
+    auto position = [](const Block& in, const std::string& label) {
+        for (size_t i = 0; i < in.size(); i++)
+            if (in[i].k == St::Text && in[i].text == label) return int(i);
+        return -1;
+    };
+    scopes.push_back({&b, until});
+    for (const St& s : b) {
+        if (s.k == St::Text && starts_with(s.text, "goto ")) {
+            const std::string label = "::" + s.text.substr(5) + "::";
+            int at = -1;
+            size_t level = scopes.size();
+            while (level > 0 && at < 0) at = position(*scopes[--level].first, label);
+            if (at < 0) fail("a goto cannot see its label");
+            const Block& home = *scopes[level].first;
+            // the statement of that block which is, or contains, the goto
+            size_t from = 0;
+            if (level + 1 == scopes.size()) {
+                from = size_t(&s - home.data());
+            } else {
+                const Block* inner = scopes[level + 1].first;
+                while (from < home.size() && &home[from].body != inner && &home[from].els != inner) from++;
+            }
+            bool enters = false;
+            for (size_t i = from + 1; i < size_t(at); i++) enters = enters || (home[i].k == St::Text && starts_with(home[i].text, "local "));
+            // a label at the very end of a block is outside the scope of its locals, except before "until"
+            bool end = !scopes[level].second;
+            for (size_t i = size_t(at) + 1; i < home.size(); i++) end = end && home[i].k == St::Text && starts_with(home[i].text, "::");
+            if (enters && !end) fail("a goto would enter the scope of a local");
+        }
+        if (!s.body.empty()) check_gotos(s.body, scopes, s.k == St::Repeat);
+        if (!s.els.empty()) check_gotos(s.els, scopes);
+    }
+    scopes.pop_back();
+}
+
 St text_st(const std::string& t) {
     St s;
     s.text = t;
@@ -417,6 +459,9 @@ private:
         std::map<int, EP> memo;
         int q = -1;
         long first_seq = -1;
+        long base = -1;  // seq_ when evaluation began
+        std::map<int, long> kept;  // registers filled before a test and not read by it
+        int start = -1;  // where evaluation begins, if a jump back to that place ends it
     };
     struct Node {
         int seg, test, target;
@@ -446,7 +491,7 @@ private:
     std::vector<EP> take_values(int pc, PS& st, int from, int count);
     void materialize(PS& st, Block& out, const std::set<std::string>& written);
     void emit(PS& st, Block& out, St s, const std::set<std::string>& written = {});
-    Block block(int lo, int hi, PS st, bool skip_decl, bool decl_end = false);
+    Block block(int lo, int hi, PS st, bool skip_decl, bool decl_end = false, bool falls_out = false);
     bool declare(int pc, PS& st, Block& out, int hi, int& next_pc, bool nowrap = false);
     bool loop_at(int pc, int hi, PS& st, Block& out, int& next);
     int scan_segment(int pc, int limit) const;
@@ -455,6 +500,7 @@ private:
     EP evalv(int p, Ctx& c, PS& st);
     EP combine(const EP& e, bool neg, bool value_mode, const EP& tv, const EP& next);
     void statement(int pc, PS& st, Block& out, int hi, int& next);
+    int spread(int pc, PS& st, Block& out, int hi);
     std::string label(int pc) { need_labels_.insert(pc); return "L" + std::to_string(pc); }
 
     Chunk& c_;
@@ -473,6 +519,21 @@ private:
     std::vector<std::pair<int, int>> heads_;
     std::set<int> nesting_;
     long work_ = 0;
+    std::set<std::string> shared_;  // names a call may change: upvalues, and locals that a closure assigns to
+    std::set<int> read_;            // locals the output mentions
+    void find_shared();
+    bool in_statement_ = false;
+    long consumed_ = LONG_MAX;  // the oldest value with side effects that the current statement took
+    // A value from before a test that the condition uses after it would be computed too late, or
+    // not at all, in the source. Such values have to be left over when the condition is done.
+    EP condition(int p, Ctx& c, PS& st) {
+        EP e = evalv(p, c, st);
+        for (auto& k : c.kept) {
+            auto it = st.find(k.first);
+            if (it == st.end() || it->second.seq != k.second) fail("a value is kept across a condition");
+        }
+        return e;
+    }
 };
 
 class Chunk {
@@ -1124,11 +1185,13 @@ EP FD::read(int pc, PS& st, int r) {
         Pend p = it->second;
         if (p.group >= 0 && (p.group != r || p.nres > 1)) fail("read a single element of a multi-value result");
         st.erase(it);
+        if (!is_pure(p.e, {})) consumed_ = std::min(consumed_, p.seq);
         return p.e;
     }
     int l = local_at(pc, r);
     if (l < 0) fail(fmt("undefined register R%d (pc %d)", r, pc));
     if (lv_[size_t(l)].internal) fail("read an internal loop variable");
+    read_.insert(l);
     return name_e(lv_[size_t(l)].name, true);
 }
 
@@ -1222,7 +1285,12 @@ int FD::expr_ins(int pc, PS& st, int D) {
     switch (I.op) {
     case MOVE:
         if (!dest_ok(I.A)) return 0;
-        put(st, I.A, read(pc, st, I.B), pc, D);
+        {
+            auto from = st.find(I.B);
+            const long computed = from == st.end() ? -1 : from->second.seq;
+            put(st, I.A, read(pc, st, I.B), pc, D);
+            if (computed >= 0 && st.count(I.A)) st[I.A].seq = computed;  // moving a value does not compute it again
+        }
         return 1;
     case LOADK:
         if (!dest_ok(I.A)) return 0;
@@ -1419,7 +1487,7 @@ void FD::materialize(PS& st, Block& out, const std::set<std::string>& written) {
         Pend p = st.at(o.second);
         if (p.e->k == EK::SelfObj || (p.e->k == EK::Index && p.e->is_method)) continue;
         if (p.e->open) fail("an open result cannot be stored");
-        if (p.group < 0 && is_pure(p.e, written)) continue;
+        if (p.group < 0 && is_pure(p.e, written) && is_pure(p.e, shared_)) continue;
         int n = p.group >= 0 ? p.nres : 1;
         std::vector<std::string> names;
         for (int k = 0; k < n; k++) names.push_back(fresh());
@@ -1430,6 +1498,11 @@ void FD::materialize(PS& st, Block& out, const std::set<std::string>& written) {
 }
 
 void FD::emit(PS& st, Block& out, St s, const std::set<std::string>& written) {
+    // What is still pending is written out before the statement, so it must not be younger than the
+    // values the statement uses.
+    for (auto& kv : st)
+        if (in_statement_ && kv.second.seq > consumed_ && !is_pure(kv.second.e, {})) fail("a value would be computed too early");
+    in_statement_ = false;
     materialize(st, out, written);
     out.push_back(std::move(s));
 }
@@ -1461,7 +1534,7 @@ bool FD::declare(int pc, PS& st, Block& out, int hi, int& next_pc, bool nowrap) 
     if (maxend < hi && !nowrap) {
         St d;
         d.k = St::Do;
-        d.body = block(pc, maxend, st, false);
+        d.body = block(pc, maxend, st, false, false, true);
         st.clear();
         out.push_back(std::move(d));
         next_pc = maxend;
@@ -1486,8 +1559,9 @@ bool FD::declare(int pc, PS& st, Block& out, int hi, int& next_pc, bool nowrap) 
             next_pc = pc + 1;
             return true;
         }
-        emit(st, out, text_st("local " + join(names, ", ")));
-        return false;
+        // Lua fills even "local x" with a nil. Without one, a guessed local starts too late and its
+        // value went elsewhere.
+        fail("a local starts without a value");
     }
     std::vector<EP> vals;
     int r = r0;
@@ -1650,7 +1724,10 @@ EP FD::combine(const EP& e, bool neg, bool value_mode, const EP& tv, const EP& n
 EP FD::evalv(int p, Ctx& c, PS& st) {
     if (++work_ > 400000) fail("conditional search grew too large");
     auto t = c.term.find(p);
-    if (t != c.term.end()) return t->second;
+    const bool begins = p == c.start;
+    if (begins) c.start = -1;
+    if (c.base < 0) c.base = seq_;
+    if (t != c.term.end() && !begins) return t->second;
     auto m = c.memo.find(p);
     if (m != c.memo.end()) return m->second;
     int j = p;
@@ -1741,6 +1818,8 @@ EP FD::evalv(int p, Ctx& c, PS& st) {
                 break;
             }
             }
+            for (auto& kv : st)
+                if (kv.second.seq > c.base && !(is_pure(kv.second.e, {}) && is_pure(kv.second.e, shared_))) c.kept[kv.first] = kv.second.seq;
             if (target <= j && !c.term.count(target)) fail("backward jump in condition");
             EP next = evalv(j + 2, c, st);
             if (assign) {
@@ -1814,7 +1893,7 @@ bool FD::value_region(int pc, int q, int limit, PS& st, int exclude, int& Dout, 
         c.q = q;
         long saved = seq_;
         try {
-            EP v = evalv(pc, c, s2);
+            EP v = condition(pc, c, s2);
             for (auto& kv : s2)
                 if (!before.count(kv.first) && (kv.first == D || kv.second.seq > c.first_seq)) fail("leftover temporary value in value region");
             st = s2;
@@ -1895,7 +1974,7 @@ bool FD::cond_at(int pc, int q, int hi, PS& st, Block& out, int& next) {
             c.term = std::move(term);
                         long saved = seq_;
             try {
-                cond = evalv(pc, c, s2);
+                cond = condition(pc, c, s2);
                 for (auto& kv : s2)
                     if (!before.count(kv.first)) fail("leftover temporary value in condition");
                 st = s2;
@@ -1913,7 +1992,8 @@ bool FD::cond_at(int pc, int q, int hi, PS& st, Block& out, int& next) {
             s.cond = cond;
             int E = F;
             int then_hi = F;
-            if (F - 1 >= T && code_[size_t(F - 1)].op == JMP) {
+            // The jump of a test that ends the block is a condition, not the way around an else.
+            if (F - 1 >= T && code_[size_t(F - 1)].op == JMP && !(F - 2 >= T && is_test(F - 2))) {
                 int t = F + code_[size_t(F - 1)].sBx;
                 bool isbreak = !breaks_.empty() && t == breaks_.back();
                 if (t > F && t <= hi && !isbreak) {
@@ -1922,8 +2002,8 @@ bool FD::cond_at(int pc, int q, int hi, PS& st, Block& out, int& next) {
                 }
             }
             materialize(st, out, {});
-            s.body = block(T, then_hi, PS(), false);
-            if (E > F) s.els = block(F, E, PS(), false);
+            s.body = block(T, then_hi, PS(), false, false, then_hi == E);
+            if (E > F) s.els = block(F, E, PS(), false, false, true);
             out.push_back(std::move(s));
             next = E;
             return true;
@@ -1988,7 +2068,7 @@ bool FD::loop_at(int pc, int hi, PS& st, Block& out, int& next) {
                 c.end = T;
                 c.term = {{T, mk(EK::True)}, {e + 1, mk(EK::False)}};
                                 try {
-                    cond = evalv(pc, c, s2);
+                    cond = condition(pc, c, s2);
                     if (!s2.empty()) fail("leftover value in while condition");
                     body_lo = T;
                     break;
@@ -2012,7 +2092,10 @@ bool FD::loop_at(int pc, int hi, PS& st, Block& out, int& next) {
     int cs = e - 1;
     int floor_pc = pc;
     for (auto& v : lv_)
-        if (!v.internal && v.start > pc && v.start <= e - 1) floor_pc = std::max(floor_pc, v.start);
+        if (!v.internal && v.start > pc && v.start <= e - 1) {
+            // a local that ends before the last test is not part of the condition either
+            floor_pc = std::max(floor_pc, v.end <= e - 1 ? v.end : v.start);
+        }
     auto exprlike_back = [&](int j) {
         if (j < floor_pc) return false;
         return scan_segment(j, j + 1) == -1 && [&] {
@@ -2055,7 +2138,8 @@ bool FD::loop_at(int pc, int hi, PS& st, Block& out, int& next) {
     Ctx c;
     c.end = e + 1;
     c.term = {{e + 1, mk(EK::True)}, {pc, mk(EK::False)}};
-        s.cond = evalv(cs, c, s2);
+    c.start = cs;  // the condition of a loop without a body starts at the loop's head
+    s.cond = condition(cs, c, s2);
     if (!s2.empty()) fail("leftover value in until condition");
     out.push_back(std::move(s));
     next = e + 1;
@@ -2063,6 +2147,8 @@ bool FD::loop_at(int pc, int hi, PS& st, Block& out, int& next) {
 }
 
 void FD::statement(int pc, PS& st, Block& out, int, int& next) {
+    in_statement_ = true;
+    consumed_ = LONG_MAX;
     const Ins& I = code_[size_t(pc)];
     next = pc + 1;
     switch (I.op) {
@@ -2210,13 +2296,77 @@ void FD::statement(int pc, PS& st, Block& out, int, int& next) {
     }
 }
 
-Block FD::block(int lo, int hi, PS st, bool skip_decl, bool decl_end) {
+// The instruction before pc may have left several results of one call (or of "...") in registers.
+// New locals and for-in take them as they are. Stores from the last register down to the first are
+// a multiple assignment, "a, t.x = f()"; anything else gets the results from temporary locals.
+// Returns the instructions used.
+int FD::spread(int pc, PS& st, Block& out, int hi) {
+    int first = -1, count = 0;
+    for (auto& kv : st)
+        if (kv.second.group == kv.first && kv.second.nres > 1) first = kv.first, count = kv.second.nres;
+    if (first < 0) return 0;
+    for (auto& v : lv_)
+        if (v.start == pc && !v.internal && v.reg <= first + count - 1 && v.reg >= first) return 0;
+    if (pc < n_ && code_[size_t(pc)].op == JMP) {
+        int q = pc + 1 + code_[size_t(pc)].sBx;
+        if (q > pc && q < n_ && code_[size_t(q)].op == TFORCALL && first >= code_[size_t(q)].A && first < code_[size_t(q)].A + 3) return 0;
+    }
+    PS left = st;
+    std::vector<std::string> targets;
+    std::set<std::string> written;
+    for (int k = 0; k < count; k++) {
+        const int at = pc + k, from = first + count - 1 - k;
+        if (at >= hi || want_labels_.count(at) || back_jumps_.count(at)) break;
+        bool declares = false;
+        for (auto& v : lv_) declares = declares || (v.start == at && !v.internal);
+        if (declares) break;
+        const Ins& I = code_[size_t(at)];
+        std::string target;
+        if (I.op == MOVE && I.B == from && I.A < nact(at)) {
+            int l = local_at(at, I.A);
+            if (l >= 0 && !lv_[size_t(l)].internal) target = lname(l);
+        } else if (I.op == SETUPVAL && I.A == from) {
+            target = upn_.at(size_t(I.B));
+        } else if ((I.op == SETTABUP || I.op == SETTABLE) && I.C == from && I.B != from && (I.op == SETTABUP || I.A != from)) {
+            for (int x : {I.B, I.op == SETTABLE ? I.A : I.B}) {
+                auto it = (x & BITRK) ? left.end() : left.find(x);
+                if (it != left.end() && it->second.group >= 0) return materialize(st, out, {}), 0;
+            }
+            EP obj = I.op == SETTABLE ? read(at, left, I.A) : upval(I.A);
+            EP key = rk(at, left, I.B);
+            EP slot = mk(EK::Index);
+            slot->a = obj;
+            slot->b = key;
+            target = render(slot, 0);
+            if (I.op == SETTABUP && upn_[size_t(I.A)] == "_ENV" && key->k == EK::Str && is_ident(to_string(key->str)) && !name_visible(at, to_string(key->str)))
+                target = to_string(key->str);
+        }
+        // a target that starts with "(" would be read as a call of what stands before it
+        if (target.empty() || target[0] == '(') break;
+        written.insert(target);
+        targets.insert(targets.begin(), target);
+    }
+    if (int(targets.size()) < count) {
+        materialize(st, out, {});
+        return 0;
+    }
+    const std::string values = render(left.at(first).e, 0);
+    for (int k = 0; k < count; k++) left.erase(first + k);
+    st = left;
+    emit(st, out, text_st(join(targets, ", ") + " = " + values), written);
+    return count;
+}
+
+// falls_out: the code after this block starts at hi. A label for hi then belongs to the enclosing
+// block, where a goto outside this block can see it too.
+Block FD::block(int lo, int hi, PS st, bool skip_decl, bool decl_end, bool falls_out) {
     Block out;
     int pc = lo;
     while (pc < hi) {
         int next = pc;
         if (!(skip_decl && pc == lo)) {
-            if (declare(pc, st, out, hi, next)) {
+            // The "until" after a loop body sees the body's locals: those that end with it get a block.
+            if (declare(pc, st, out, decl_end ? hi + 1 : hi, next)) {
                 pc = next;
                 continue;
             }
@@ -2297,6 +2447,7 @@ Block FD::block(int lo, int hi, PS st, bool skip_decl, bool decl_end) {
         }
         int q = scan_segment(pc, hi);
         if (q >= 0) {
+            if (q + 1 >= hi) fail("a block ends inside a condition");
             if (cond_at(pc, q, hi, st, out, next)) {
                 pc = next;
                 continue;
@@ -2306,23 +2457,27 @@ Block FD::block(int lo, int hi, PS st, bool skip_decl, bool decl_end) {
         int k = expr_ins(pc, st, -1);
         if (k) {
             pc += k;
+            if (I.op == CALL || I.op == VARARG) pc += spread(pc, st, out, hi);
             continue;
         }
         statement(pc, st, out, hi, next);
+        in_statement_ = false;
         pc = next;
     }
     if (decl_end) {
         int dummy = hi;
         declare(hi, st, out, INT_MAX, dummy, true);
     }
-    if (want_labels_.count(hi) && !emitted_labels_.count(hi)) {
+    if (!falls_out && want_labels_.count(hi) && !emitted_labels_.count(hi)) {
         materialize(st, out, {});
         out.push_back(text_st("::L" + std::to_string(hi) + "::"));
         emitted_labels_.insert(hi);
     }
-    materialize(st, out, {});
-    for (auto& kv : st)
+    for (auto& kv : st) {
         if (kv.second.e->open) fail("unused open result");
+        // whoever reads the register after this block would not find the value
+        fail("a value is left over at the end of a block");
+    }
     return out;
 }
 
@@ -2337,9 +2492,35 @@ void FD::check_jumps() const {
     }
 }
 
+// Whether p, or a function inside it, assigns to p's upvalue.
+bool assigns_upvalue(const Proto& p, size_t upvalue) {
+    for (uint32_t ins : p.code)
+        if (int(ins & 0x3F) == SETUPVAL && size_t((ins >> 23) & 0x1FF) == upvalue) return true;
+    for (auto& child : p.protos)
+        for (size_t i = 0; i < child->upvals.size(); i++)
+            if (!child->upvals[i].first && child->upvals[i].second == upvalue && assigns_upvalue(*child, i)) return true;
+    return false;
+}
+
+void FD::find_shared() {
+    shared_.clear();
+    for (const std::string& name : upn_)
+        if (name != "_ENV") shared_.insert(name);
+    for (auto& child : f_->protos)
+        for (size_t i = 0; i < child->upvals.size(); i++) {
+            if (!child->upvals[i].first || !assigns_upvalue(*child, i)) continue;
+            for (auto& v : lv_)
+                if (v.reg == child->upvals[i].second) shared_.insert(v.name);
+        }
+}
+
 std::string FD::structured() {
     check_jumps();
     setup_locals();
+    // A guessed scope must not end between a test and the jump that belongs to it.
+    for (auto& v : lv_)
+        if (v.end > 0 && v.end < n_ && is_test(v.end - 1)) v.end++;
+    find_shared();
     back_jumps_.clear();
     for (int pc = 0; pc < n_; pc++) {
         const Ins& I = code_[size_t(pc)];
@@ -2357,6 +2538,7 @@ std::string FD::structured() {
         seq_ = 0;
         for (auto& v : lv_) v.managed = v.declared = false;
         breaks_.clear();
+        read_.clear();
         Block b = block(0, n_, PS(), false);
         bool missing = false;
         for (int l : need_labels_) missing = missing || !emitted_labels_.count(l);
@@ -2365,6 +2547,12 @@ std::string FD::structured() {
             continue;
         }
         if (missing) fail("could not place label");
+        for (int l : read_) {
+            const LV& v = lv_[size_t(l)];
+            if (!v.declared && !v.managed && !(v.start == 0 && l < f_->numparams)) fail("a local is used but never declared");
+        }
+        Scopes scopes;
+        check_gotos(b, scopes);
         std::vector<std::string> lines;
         render_block(b, main_ ? 0 : 1, lines);
         if (main_) return join(lines, "\n");

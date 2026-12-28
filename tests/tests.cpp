@@ -502,6 +502,121 @@ TEST(decompile_round_trip) {
     }
 }
 
+// Compiles for 5.3, decompiles, and compares what both programs print, with and without names.
+// Returns how many functions of the chunk with names came out as gotos over registers instead of
+// structured code.
+int decompileAndRun(const std::string& source) {
+    const std::string want = run(source, "5.3");
+    int flat = 0;
+    for (bool strip : {false, true}) {
+        std::string chunk = file(call("compile", source, strip ? "{\"raw\":true}" : "{\"raw\":true,\"strip\":false}"), "Bytecode");
+        shzx::lua::DecompileResult d = shzx::lua::decompile(shzx::lua::LuaChunk::parse(shzx::Bytes(chunk.begin(), chunk.end())));
+        CHECK(d.compiles && d.failed == 0, source + "\n" + d.source + d.compile_error);
+        SAME(run(d.source, "5.3"), want, source + "\n--- decompiled\n" + d.source);
+        if (!strip) flat = d.flat;
+    }
+    return flat;
+}
+
+TEST(decompile_structure) {
+    const std::string f = "local a, b, t = 1, false, { x = 1 }\nlocal function f(x) print('f', x) return x, a, 7 end\n";
+    for (const std::string& body : {
+             // the label of a "goto" belongs to the block around the "if" it follows
+             "for i = 1, 6 do if i % 2 == 0 then if i > 3 then goto next end print('even', i) else print('odd', i) end ::next:: end",
+             "for i = 1, 4 do if i == 1 or i == 3 then if b then goto skip end print(i) elseif i == 2 then goto skip else print('last') end ::skip:: end",
+             // several results of one call go to several places
+             "a, b = f(5) print(a, b)",
+             "t.x, a, t[2] = f(6) print(t.x, a, t[2])",
+             "g1, g2 = f(true) print(g1, g2)",
+             "local function v(...) local p p, a = ... return p end print(v(5, 6), a)",
+         })
+        CHECK(decompileAndRun(f + body) == 0, body);
+    for (const std::string& body : {
+             // a loop without a body kept its condition only in part
+             "local n = 0 local function up() n = n + 1 return n > 3 end repeat until up() or n > 9 print(n)",
+             // the jump of a test at the end of a block is not an "else"
+             "if f(b) or f(b or true) then do local c, d = f(3) print(c, d) end end",
+             // the order of calls, and a variable that a call changes
+             "repeat local z = f(not a) if f(t.y) then break end until z or f(f(true))",
+             "local u = 0 local function up() u = u + 1 return u end t.x, t.y = u, up() print(t.x, t.y, u)",
+             // a block at the end of a loop body hides its locals from the "until"
+             "repeat do local a = f(b) if a then print(a) end end until a == 1",
+             // a scope that seemed to end between a test and its jump
+             "repeat if f(t.x) then for i = 1, 3 do do local c, d = f(true) if not f(true) and b then break end end end end until a or f(3)",
+             "for i = 1, 2 do local c, d = f(b or true) repeat local z = (true or f(t.x)) and ((true or 4) == (t == t)) until z or not f(f(c)) end",
+         })
+        decompileAndRun(f + body);
+}
+
+// Random programs of nested blocks, jumps and calls with side effects. Every one ends: loops call
+// tick(), which stops the program after a while.
+class RandomProgram {
+public:
+    static std::string make(uint32_t seed) {
+        RandomProgram r(seed);
+        return "local a, b, c = 1, 2, nil\nlocal t = { x = 1 }\nlocal u, left = 0, 40\n"
+               "local function tick() left = left - 1 if left < 0 then error('enough', 0) end end\n"
+               "local function f(x) u = (u or 0) == 0 and 1 or 0 print('f', x) return x, a, 7 end\n"
+               "local function main(...)\n" + r.block(0, false, "") + "print(a, b, c, u, t.x)\nend\n"
+               "print(pcall(main, 1, 2))\nprint(pcall(function()\n" + r.block(1, false, "") + "end))\nprint(a, b, c)\n";
+    }
+
+private:
+    explicit RandomProgram(uint32_t seed) : state_(seed * 2654435761u + 1) {}
+    uint32_t state_;
+    int labels_ = 0;
+
+    int below(int n) {
+        state_ = state_ * 1664525u + 1013904223u;
+        return int((state_ >> 12) % uint32_t(n));
+    }
+    std::string place() {
+        static const char* kPlaces[] = {"a", "b", "c", "t.x", "t[a or 0]", "u"};
+        return kPlaces[below(6)];
+    }
+    std::string value(int depth) {
+        switch (below(depth > 2 ? 4 : 10)) {
+        case 0: return std::to_string(below(5));
+        case 1: case 2: return place();
+        case 3: return "true";
+        case 4: return "(" + value(depth + 1) + " == " + value(depth + 1) + ")";
+        case 5: return "(" + value(depth + 1) + " and " + value(depth + 1) + ")";
+        case 6: return "(" + value(depth + 1) + " or " + value(depth + 1) + ")";
+        case 7: return "not " + value(depth + 1);
+        default: return "(f(" + value(depth + 1) + "))";
+        }
+    }
+    // next is the label a "goto" in this place may use, or "".
+    std::string statement(int depth, bool loop, const std::string& next) {
+        const std::string v = value(0);
+        const std::string label = "l" + std::to_string(labels_++);
+        switch (below(depth > 3 ? 6 : 13)) {
+        case 0: return "print(" + v + ")\n";
+        case 1: return place() + " = " + v + "\n";
+        case 2: return place() + ", " + place() + " = f(" + v + ")\n";
+        case 3: return place() + ", " + place() + " = " + v + ", " + value(0) + "\n";
+        case 4: return loop ? "if " + v + " then break end\n" : place() + ", " + place() + ", " + place() + " = f(" + v + ")\n";
+        case 5: return next.empty() ? "print(a, b)\n" : "if " + v + " then goto " + next + " end\n";
+        case 6: return "if " + v + " then\n" + block(depth + 1, loop, next) + "end\n";
+        case 7: return "if " + v + " then\n" + block(depth + 1, loop, next) + "else\n" + block(depth + 1, loop, next) + "end\n";
+        case 8: return "for i = 1, 3 do\ntick()\n" + block(depth + 1, true, label) + "::" + label + "::\nend\n";
+        case 9: return "while " + v + " do\ntick()\n" + block(depth + 1, true, label) + "::" + label + "::\nend\n";
+        case 10: return "repeat\ntick()\nlocal z = " + value(0) + "\n" + block(depth + 1, true, "") + "until z or " + v + "\n";
+        case 11: return "do\n" + block(depth + 1, loop, label) + "if " + v + " then goto " + label + " end\n" + block(depth + 1, loop, label) + "::" + label + "::\nend\n";
+        default: return "do local c, a = f(" + v + ")\n" + block(depth + 1, loop, next) + "end\n";
+        }
+    }
+    std::string block(int depth, bool loop, const std::string& next) {
+        std::string s;
+        for (int i = below(4); i >= 0; i--) s += statement(depth, loop, next);
+        return s;
+    }
+};
+
+TEST(decompile_random_programs) {
+    for (uint32_t seed = 1; seed <= 400; seed++) decompileAndRun(RandomProgram::make(seed));
+}
+
 // ------------------------------------------------------------------------------- protection
 
 TEST(protection_keeps_behaviour) {

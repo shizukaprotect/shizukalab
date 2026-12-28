@@ -46,6 +46,17 @@ All notable changes to ShizukaProtect are documented here. The format follows
   (`local a, b = 1`). The existing codes and the shape of a finding are unchanged.
 
 ### Fixed
+- **Decompiler: far more structured code.** One label in the wrong block used to turn a whole file into
+  gotos over registers. Labels now go to the block where every `goto` sees them, and if a function
+  still cannot be structured, only that function falls back. In 351 Lua files of a TeX distribution,
+  43 of about 3,700 functions fall back instead of 1,615, and 381 instead of 1,531 without debug
+  information.
+- **Decompiler: multiple assignment.** `a, t.x = f()` and `a, b = ...` come out as written; they used to
+  make the function fall back.
+- **Decompiler: wrong code.** Some output compiled but did something else: a `repeat` without a body lost
+  part of its condition, `if a or b then do local ... end end` could skip its body, an `until` could read
+  a local of a block inside the loop, and calls or variables that a call changes could be
+  evaluated in another order. Where the order cannot be kept, the function falls back.
 - **False alarms in static analysis.** `self.x = v` in a method was reported as an assignment to a
   global `self`, and a local that only the `until` condition of its loop reads as unused. An
   assignment to a field, `a.b = 1`, no longer counts as creating the global `a`: that is now reported

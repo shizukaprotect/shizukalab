@@ -29,9 +29,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+          package-manager-cache: false # what another run left behind stays out of a release
       - name: node --check
         run: |
           set -euo pipefail
@@ -53,6 +56,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Configure, build and test (Linux / macOS)
         if: runner.os != 'Windows'
@@ -84,6 +89,8 @@ jobs:
 
       - name: Smoke test and package
         shell: bash
+        env:
+          TARGET: ${{ matrix.name }}
         run: |
           set -euo pipefail
           bin=build/shizuka
@@ -94,7 +101,7 @@ jobs:
           printf 'local n: number = 1\nfor i = 1, 4 do if i == 2 then continue end n += i end\nprint(`{n}` .. if n > 8 then "ok" else "bad")\n' > smoke.luau
           "$bin" convert smoke.luau | "$bin" run smoke | grep -q '"output":"9ok'
           rm smoke.luau
-          name="shizuka-${GITHUB_REF_NAME//\//-}-${{ matrix.name }}"
+          name="shizuka-${GITHUB_REF_NAME//\//-}-$TARGET"
           mkdir -p "dist/$name"
           cp "$bin" README.md LICENSE LICENSE-3RDPARTY CHANGELOG.md "dist/$name/"
           cd dist
@@ -116,6 +123,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -133,8 +142,14 @@ jobs:
           [ -s notes.md ] || echo "ShizukaProtect $ver" > notes.md
           (cd dist && sha256sum * > SHA256SUMS.txt)
 
-      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
-        with:
-          name: ShizukaProtect ${{ github.ref_name }}
-          body_path: notes.md
-          files: dist/*
+      # GitHub's own CLI: the token that may write to this repository goes to nobody else's code.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber    # the run was repeated
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "ShizukaProtect $GITHUB_REF_NAME" --notes-file notes.md
+          fi

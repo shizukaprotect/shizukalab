@@ -1,0 +1,20 @@
+name: deneme
+on: { push: { branches: [deneme-android] } }
+permissions: { contents: read }
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { hal: [main, iki-guncelleme] } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - if: matrix.hal == 'main'
+        run: git checkout origin/main -- android
+      - run: |
+          set +o pipefail
+          ndk=$(grep -oP '^ndk *= *"\K[^"]+' android/gradle/libs.versions.toml); cm=$(grep -oP '^cmake *= *"\K[^"]+' android/gradle/libs.versions.toml)
+          yes | "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager "ndk;$ndk" "cmake;$cm" "platforms;android-36" "platforms;android-34" > /dev/null
+      - run: |
+          cd android; chmod +x gradlew; ./gradlew --no-daemon -Pshizuka.compileSdk=36 -Pshizuka.allowDebugSigning=true assembleDebug assembleGithubRelease > /tmp/log 2>&1; k=$?
+          tail -60 /tmp/log | sed "s/^/LOG /"; grep -nE "warning|deprecat|What went wrong" /tmp/log | head -20 | sed "s/^/LOG /"; find . -name '*.apk' -exec ls -l {} + | sed "s/^/LOG /"; exit $k
